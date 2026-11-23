@@ -12,6 +12,7 @@ import {
   updateRecord,
 } from "src/api/workspace/project-stages";
 import type { WsTeam } from "src/types/apps/workspace";
+import { Button } from "@/components/ui/button";
 import {
   PmsAvatar,
   PmsCard,
@@ -145,16 +146,18 @@ export default function TeamPage() {
               >
                 {selected.memberIds.includes(CURRENT_USER_ID) ? t("Joined") : t("Join team")}
               </button>
-              <button
+              <Button
                 type="button"
+                variant="destructive"
+                size="sm"
+                aria-label={t("Delete team")}
                 onClick={() => {
                   removeRecord("teams", selected.id);
                   setParams({});
                 }}
-                className="h-8 rounded-lg border px-2.5 text-xs text-destructive hover:bg-muted"
               >
                 {t("Delete team")}
-              </button>
+              </Button>
             </div>
           </div>
         </PmsCard>

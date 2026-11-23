@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
   ChevronDown,
@@ -7,6 +8,7 @@ import {
   PlusCircle,
   Trash2,
 } from "lucide-react";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "src/components/ui/button";
 import { Input } from "src/components/ui/input";
 import { Textarea } from "src/components/ui/textarea";
@@ -63,6 +65,7 @@ const loadForm = (key: string): StageForm => {
 };
 
 export default function RequirementEditPage() {
+  const { t } = useTranslation();
   const { projectNo = "101" } = useParams();
   const [searchParams] = useSearchParams();
   const stageParam = searchParams.get("stage") ?? "requirement";
@@ -331,14 +334,16 @@ export default function RequirementEditPage() {
                         >
                           <PlusCircle className="size-4" />
                         </button>
-                        <button
+                        <Button
                           type="button"
-                          aria-label="Remove item"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("Remove")}
+                          title={t("Remove")}
                           onClick={() => removeItem(item.id)}
-                          className="text-muted-foreground hover:text-foreground"
                         >
                           <Trash2 className="size-4" />
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -422,9 +427,9 @@ export default function RequirementEditPage() {
             />
           )}
         </PmsField>
-        <Button type="button" className="w-full" onClick={applyEdit}>
-          Save
-        </Button>
+        <ButtonSaveDemo className="w-full" onClick={applyEdit}>
+          {t("Save")}
+        </ButtonSaveDemo>
       </PmsSheet>
     </div>
   );

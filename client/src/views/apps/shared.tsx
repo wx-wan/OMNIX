@@ -1,5 +1,15 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import u1 from "src/assets/images/profile/user-1.png";
 import u2 from "src/assets/images/profile/user-2.png";
 import u3 from "src/assets/images/profile/user-3.png";
@@ -38,20 +48,34 @@ export function avatarSrc(path?: string): string {
 }
 
 /** 线上页面外层容器链（取证自 DOM：w-full mx-auto container → min-h → page-transition → flex flex-col gap-4） */
-export function AppShell({ title, children }: { title: string; children: ReactNode }) {
+export function AppShell({ title, count, children }: { title: string; count?: string; children: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <div className="w-full mx-auto container">
       <div className="min-h-[calc(100vh-140px)]">
         <div className="page-transition">
           <div className="flex flex-col gap-4">
-            <Card className="flex-row items-center justify-between px-6">
-              <h2 className="text-lg font-semibold">{title}</h2>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <span>Home</span>
-                <span>/</span>
-                <span className="text-foreground">{title}</span>
+            {count !== undefined ? (
+              <div>
+                <h1 className="text-xl font-semibold">{title}</h1>
+                <p className="text-sm text-muted-foreground">{count}</p>
               </div>
-            </Card>
+            ) : (
+              <Card className="flex-row items-center justify-between px-6">
+                <h2 className="text-lg font-semibold">{title}</h2>
+                <Breadcrumb>
+                  <BreadcrumbList>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink render={<Link to="/" />}>{t("Home")}</BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage>{title}</BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
+              </Card>
+            )}
             {children}
           </div>
         </div>

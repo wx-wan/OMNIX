@@ -6,7 +6,6 @@ import {
 } from "@nestjs/common";
 import { Priority, Prisma, type ChatterMessage } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
-import { isContactComplete } from "../contacts/contact-complete";
 import { UpdateDealDto } from "./dto/update-deal.dto";
 import { CreateDealDto } from "./dto/create-deal.dto";
 import { DealLineDto } from "./dto/deal-line.dto";
@@ -48,7 +47,7 @@ export class CrmService {
   private async getBot(): Promise<{ id?: string; name: string; avatarUrl?: string | null }> {
     if (this.botId === undefined) {
       // 锚定 bot 账号（bot@omnix.dev），避免与同为 isSystem 的 Accio work 等代理用户冲突
-      const bot = await this.prisma.contact.findUnique({ where: { email: "bot@omnix.dev" } });
+      const bot = await this.prisma.user.findUnique({ where: { email: "bot@omnix.dev" } });
       this.botId = bot?.id;
       this.botName = bot?.name ?? "ominXBot";
       this.botAvatar = bot?.avatarUrl ?? null;
@@ -125,7 +124,7 @@ export class CrmService {
   /** 解析操作者名字（用于把创建者/修改人写进操作记录）。无操作者时回退「用户」。 */
   async getActorName(actorId?: string): Promise<string> {
     if (!actorId) return "用户";
-    const u = await this.prisma.contact.findUnique({ where: { id: actorId } });
+    const u = await this.prisma.user.findUnique({ where: { id: actorId } });
     return u?.name ?? "用户";
   }
 
@@ -142,15 +141,8 @@ export class CrmService {
         deals: {
           // 看板卡片需展示往来单位 / 联系人，故携带精简的联系人信息（含所属公司名）
           include: {
-            contact: {
-              select: {
-                id: true,
-                name: true,
-                company: true,
-                type: true,
-                parentId: true,
-                parent: { select: { id: true, name: true } },
-              },
+            customer: {
+              select: { id: true, name: true, customerNo: true, country: true, industry: true },
             },
           },
           orderBy: { position: "asc" },
@@ -163,13 +155,13 @@ export class CrmService {
       deals: stage.deals.map((deal) => ({
         ...deal,
         amount: deal.amount != null ? deal.amount.toNumber() : null,
-        contact: deal.contact
+        customer: deal.customer
           ? {
-              id: deal.contact.id,
-              name: deal.contact.name,
-              company: deal.contact.company,
-              type: deal.contact.type,
-              parentName: deal.contact.parent?.name ?? null,
+              id: deal.customer.id,
+              name: deal.customer.name,
+              customerNo: deal.customer.customerNo,
+              country: deal.customer.country,
+              industry: deal.customer.industry,
             }
           : null,
       })),
@@ -178,12 +170,12 @@ export class CrmService {
 
   /** 统计同一客户（往来单位/联系人，按 contactId）下的商机数量，可排除指定商机。用于商机详情「类似商机」展示。 */
   async countDealsByContact(
-    contactId: string,
+    customerId: string,
     excludeDealId?: string,
   ): Promise<number> {
     return this.prisma.deal.count({
       where: {
-        contactId,
+        customerId,
         ...(excludeDealId ? { id: { not: excludeDealId } } : {}),
       },
     });
@@ -312,96 +304,53 @@ export class CrmService {
     }
 
     const deal = await this.prisma.$transaction(async (tx) => {
-      // 内联往来单位 / 联系人（默认 type=customer）落库 contacts 表。
-      // 同邮箱视为同一联系人：复用已有记录（CRM 去重），避免 email 唯一约束冲突（P2002）。
-      // 已传 contactId（手动建单选中的公司/联系人）→ 直接更新该往来单位；
-      // 否则按邮箱去重复用或新建（MCP 无邮箱时直接新建）。
-      let contactId = dto.contactId ?? null;
-      let contact: { id: string } | null = null;
-      if (contactId) {
-        // 已选往来单位：更新其字段；完善则标记「已核实」清除 aiGenerated
-        const cur = await tx.contact.findUnique({ where: { id: contactId } });
-        const data: Prisma.ContactUpdateInput = { ...(dto.contact ?? {}) };
-        if (cur && isContactComplete({ ...cur, ...(dto.contact ?? {}) })) {
-          data.aiGenerated = false;
-        }
-        contact = await tx.contact.update({
-          where: { id: contactId },
-          data,
-        });
-      } else if (dto.contact) {
-        // 去重复用：① 同邮箱精确匹配；② 无邮箱时按客户名（忽略大小写）匹配，
-        // 并按 isCompany 区分（公司/个人同名不互相复用，贴近 Odoo），
-        // 避免 MCP/手动建单对同一客户反复新建（同一 "Alex Mohamed" 出现多条）。
-        // 复用时仅补全空字段，不覆盖已有信息；若补全后信息完善则标记「已核实」。
-        const wantCompany = dto.contact.isCompany ?? false;
-        const existingContact = dto.contact.email
-          ? await tx.contact.findUnique({ where: { email: dto.contact.email } })
-          : await tx.contact.findFirst({
-              where: {
-                name: { equals: dto.contact.name.trim(), mode: "insensitive" },
-                isSystem: false,
-                isCompany: wantCompany,
-              },
+      // 内联客户画像 → 落库 Customer 表（2026-11-22 重构）。
+      // 优先级：显式 customerId/contactId > 按邮箱复用 > 按名称复用 > 新建。
+      // MCP 与旧客户端仍传 contact 对象，此处映射到 Customer 字段。
+      let customerId = dto.customerId ?? dto.contactId ?? null;
+      if (!customerId && dto.contact) {
+        const payload = dto.contact;
+        const customerName = (payload.company || payload.name || "").trim();
+        const existing = payload.email
+          ? await tx.customer.findFirst({ where: { email: payload.email, archived: false } })
+          : await tx.customer.findFirst({
+              where: { name: { equals: customerName, mode: "insensitive" }, archived: false },
               orderBy: { createdAt: "asc" },
             });
-        if (existingContact) {
-          const patch: Prisma.ContactUpdateInput = {};
-          const incoming = dto.contact as unknown as Record<string, unknown>;
-          for (const key of [
-            "email",
-            "phone",
-            "company",
-            "country",
-            "website",
-            "customerType",
-            "parentId",
-            "isCompany",
-          ] as const) {
-            const v = incoming[key];
-            if (
-              v != null &&
-              String(v).trim() !== "" &&
-              !existingContact[key]
-            ) {
-              (patch as Record<string, unknown>)[key] = v;
+        if (existing) {
+          // 复用时仅补全空字段，不覆盖用户已维护的客户资料
+          const patch: Prisma.CustomerUpdateInput = {};
+          const fillable = ["customerType", "source", "country", "website", "phone", "industry", "stage"] as const;
+          for (const key of fillable) {
+            const value = payload[key];
+            if (value != null && String(value).trim() !== "" && !existing[key]) {
+              (patch as Record<string, unknown>)[key] = value;
             }
           }
-          // 信息完善（除官网外核心字段齐全）→ 标记「已核实」，清除 aiGenerated
-          const p = patch as Record<string, unknown>;
-          if (
-            isContactComplete({
-              isCompany:
-                (p.isCompany as boolean | undefined) ?? existingContact.isCompany,
-              name: (p.name as string | undefined) ?? existingContact.name,
-              company: (p.company as string | undefined) ?? existingContact.company,
-              parentId:
-                (p.parentId as string | undefined) ?? existingContact.parentId,
-              email: (p.email as string | undefined) ?? existingContact.email,
-              phone: (p.phone as string | undefined) ?? existingContact.phone,
-              customerType:
-                (p.customerType as string | undefined) ?? existingContact.customerType,
-              country: (p.country as string | undefined) ?? existingContact.country,
-            })
-          ) {
-            patch.aiGenerated = false;
-          }
-          contact =
-            Object.keys(patch).length > 0
-              ? await tx.contact.update({
-                  where: { id: existingContact.id },
-                  data: patch,
-                })
-              : existingContact;
+          if (Object.keys(patch).length) await tx.customer.update({ where: { id: existing.id }, data: patch });
+          customerId = existing.id;
         } else {
-          // 新建联系人：默认带「待完善」标签；若必填字段已全部满足，则走完善逻辑立即清除
-          const createData: Prisma.ContactCreateInput = {
-            ...(dto.contact as unknown as Prisma.ContactCreateInput),
-          };
-          createData.aiGenerated = isContactComplete(dto.contact) ? false : true;
-          contact = await tx.contact.create({ data: createData });
+          const created = await tx.customer.create({
+            data: {
+              customerNo: "TEMP",
+              name: customerName || "未命名客户",
+              customerType: payload.customerType ?? null,
+              source: payload.source ?? null,
+              country: payload.country ?? null,
+              website: payload.website ?? null,
+              phone: payload.phone ?? payload.landline ?? null,
+              email: payload.email ?? null,
+              industry: payload.industry ?? null,
+              stage: payload.stage ?? null,
+              aiGenerated: true, // AI/MCP 抓取的客户信息待人工核实
+            },
+          });
+          await tx.customer.update({
+            where: { id: created.id },
+            data: { customerNo: `CUS-${String(created.seq).padStart(6, "0")}` },
+          });
+          customerId = created.id;
         }
-        contactId = contact.id;
       }
       const hasLines = !!(dto.lines && dto.lines.length);
       // 有明细时不再单独建遗留单产品，避免重复；明细里的新产品行会在下方 syncOrderLines 建库
@@ -426,7 +375,7 @@ export class CrmService {
           source: dto.source,
           stageId,
           position: (agg._max.position ?? -1) + 1,
-          contactId: contactId ?? undefined,
+          customerId: customerId ?? undefined,
           productId: dto.productId ?? firstProductId ?? product?.id ?? undefined,
           priceIncludeTax: dto.priceIncludeTax ?? true,
           linesJson,
@@ -459,7 +408,7 @@ export class CrmService {
       where: { id },
       include: {
         stage: true,
-        contact: true,
+        customer: true,
         product: true,
         stageLogs: { orderBy: { enteredAt: "asc" } },
       },
@@ -527,7 +476,7 @@ export class CrmService {
     let authorName = "用户";
     let authorAvatar: string | null = null;
     if (authorId) {
-      const u = await this.prisma.contact.findUnique({ where: { id: authorId } });
+      const u = await this.prisma.user.findUnique({ where: { id: authorId } });
       if (u) {
         authorName = u.name;
         authorAvatar = u.avatarUrl ?? null;
@@ -607,6 +556,16 @@ export class CrmService {
     if (dto.assignee !== undefined) data.assignee = dto.assignee;
     if (dto.meta !== undefined) data.meta = dto.meta;
     if (dto.source !== undefined) data.source = dto.source;
+    if (dto.lifecycleStatus !== undefined) {
+      data.lifecycleStatus = dto.lifecycleStatus;
+      if (dto.lifecycleStatus === "open") {
+        data.closedAt = null;
+        data.closeResult = null;
+      } else {
+        data.closedAt = new Date();
+        data.closeResult = dto.lifecycleStatus;
+      }
+    }
     if (dto.stageId !== undefined) data.stage = { connect: { id: dto.stageId } };
     if (dto.position !== undefined) data.position = dto.position;
     if (dto.priceIncludeTax !== undefined) data.priceIncludeTax = dto.priceIncludeTax;
@@ -666,24 +625,35 @@ export class CrmService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      // 同步更新关联的往来单位 / 联系人：优先用提交上来的 contactId（可换公司/联系人）
-      if (dto.contactId) {
-        await tx.deal.update({ where: { id }, data: { contactId: dto.contactId } });
+      // 同步更新关联客户：优先用提交上来的 customerId/contactId（可换绑客户）
+      const nextCustomerId = dto.customerId ?? dto.contactId;
+      if (nextCustomerId) {
+        await tx.deal.update({ where: { id }, data: { customerId: nextCustomerId } });
         if (dto.contact) {
-          const cur = await tx.contact.findUnique({ where: { id: dto.contactId } });
-          const data: Prisma.ContactUpdateInput = { ...dto.contact };
-          if (cur && isContactComplete({ ...cur, ...dto.contact })) {
-            data.aiGenerated = false;
+          const patch: Prisma.CustomerUpdateInput = {};
+          const fillable = ["name", "customerType", "country", "website", "phone"] as const;
+          for (const key of fillable) {
+            const value = dto.contact[key];
+            if (value != null && String(value).trim() !== "") {
+              (patch as Record<string, unknown>)[key] = value;
+            }
           }
-          await tx.contact.update({ where: { id: dto.contactId }, data });
+          if (Object.keys(patch).length) {
+            await tx.customer.update({ where: { id: nextCustomerId }, data: patch });
+          }
         }
-      } else if (dto.contact && exists.contactId) {
-        const cur = await tx.contact.findUnique({ where: { id: exists.contactId } });
-        const data: Prisma.ContactUpdateInput = { ...dto.contact };
-        if (cur && isContactComplete({ ...cur, ...dto.contact })) {
-          data.aiGenerated = false;
+      } else if (dto.contact && exists.customerId) {
+        const patch: Prisma.CustomerUpdateInput = {};
+        const fillable = ["name", "customerType", "country", "website", "phone"] as const;
+        for (const key of fillable) {
+          const value = dto.contact[key];
+          if (value != null && String(value).trim() !== "") {
+            (patch as Record<string, unknown>)[key] = value;
+          }
         }
-        await tx.contact.update({ where: { id: exists.contactId }, data });
+        if (Object.keys(patch).length) {
+          await tx.customer.update({ where: { id: exists.customerId }, data: patch });
+        }
       }
       // 同步更新关联的产品需求
       if (dto.product && exists.productId && !hasLines) {

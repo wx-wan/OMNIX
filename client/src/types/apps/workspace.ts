@@ -55,6 +55,8 @@ export interface WsProject {
   progress: number;
   archived: boolean;
   teamId: string;
+  /** 项目所属客户 id（项目制：客户详情按此关联项目 / 任务 / 问题）。 */
+  customerId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -73,6 +75,8 @@ export interface WsIssue {
   severity: string;
   /** 创建人：后端按创建时的登录会话写入（存量数据可能为 null）。 */
   reporterId: string | null;
+  /** 首选项标记的必做事项：不允许删除。 */
+  mandatory?: boolean;
   assigneeId: string | null;
   sprintId: string | null;
   milestone: string | null;
@@ -96,6 +100,8 @@ export interface WsTask {
   action?: string | null;
   labelIds: string[];
   assigneeId: string | null;
+  /** 首选项标记的必做事项：不允许删除。 */
+  mandatory?: boolean;
   dueDate: string | null;
   sprintId: string | null;
   estimate: number | null;

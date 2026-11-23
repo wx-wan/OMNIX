@@ -1,4 +1,4 @@
-import { PrismaClient, Priority, ContactType } from "@prisma/client";
+import { PrismaClient, Priority } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -64,185 +64,136 @@ async function main() {
   }
   console.log(`✓ seeded ${stages.length} stages`);
 
-  // 超级管理员账号（唯一、不可变更、不可被其他成员选择）；以 type=user 的统一联系人落库。
+  // 超级管理员账号（唯一、不可变更、不可被其他成员选择），写入独立 User 表。
   // 角色值 super_admin 不接受任何接口修改，仅此处 seed 赋值；重跑 seed 会同步密码并保证角色锁定。
   const adminEmail = "admin@omnix.dev";
   const adminHash = await bcrypt.hash("admin123", 10);
-  await prisma.contact.upsert({
+  await prisma.user.upsert({
     where: { email: adminEmail },
-    update: { name: "管理员", type: ContactType.user, role: "super_admin", password: adminHash },
-    create: {
-      email: adminEmail,
-      name: "管理员",
-      type: ContactType.user,
-      role: "super_admin",
-      password: adminHash,
-    },
+    update: { name: "管理员", role: "super_admin", password: adminHash, archived: false, archivedAt: null },
+    create: { email: adminEmail, name: "管理员", role: "super_admin", password: adminHash },
   });
-  console.log("✓ ensured super admin contact (admin@omnix.dev / admin123)");
+  console.log("✓ ensured super admin user (admin@omnix.dev / admin123)");
 
-  // 成员页的 8 位成员落为真实可登录用户（原 mock 数据 → Contact type=user）。
-  // 密码统一 123456；alice@pms.com 为管理员，其余为 member / viewer。
-  // 幂等 upsert，重跑 seed 会同步密码与角色，不动其它业务数据。
+  // 成员页的 8 位成员落为真实可登录用户。密码统一 123456；alice@pms.com 为管理员。
   const memberHash = await bcrypt.hash("123456", 10);
   const members = [
-    { email: "alice@pms.com", name: "Alice Johnson", role: "admin", avatar: 1, department: "销售部" },
-    { email: "bob@pms.com", name: "Bob Smith", role: "user", avatar: 2, department: "技术部" },
-    { email: "carol@pms.com", name: "Carol Davis", role: "user", avatar: 3, department: "设计部" },
-    { email: "david@pms.com", name: "David Lee", role: "user", avatar: 4, department: "技术部" },
-    { email: "eve@pms.com", name: "Eve Wilson", role: "viewer", avatar: 5, department: "销售部" },
-    { email: "frank@pms.com", name: "Frank Brown", role: "user", avatar: 6, department: "技术部" },
-    { email: "grace@pms.com", name: "Grace Kim", role: "admin", avatar: 7, department: "设计部" },
-    { email: "henry@pms.com", name: "Henry Chen", role: "user", avatar: 8, department: "销售部" },
+    { email: "alice@pms.com", name: "Alice Johnson", role: "admin", avatar: 1, department: "销售部", position: "销售总监" },
+    { email: "bob@pms.com", name: "Bob Smith", role: "user", avatar: 2, department: "技术部", position: "工程师" },
+    { email: "carol@pms.com", name: "Carol Davis", role: "user", avatar: 3, department: "设计部", position: "设计师" },
+    { email: "david@pms.com", name: "David Lee", role: "user", avatar: 4, department: "技术部", position: "工程师" },
+    { email: "eve@pms.com", name: "Eve Wilson", role: "viewer", avatar: 5, department: "销售部", position: "销售助理" },
+    { email: "frank@pms.com", name: "Frank Brown", role: "user", avatar: 6, department: "技术部", position: "工程师" },
+    { email: "grace@pms.com", name: "Grace Kim", role: "admin", avatar: 7, department: "设计部", position: "设计主管" },
+    { email: "henry@pms.com", name: "Henry Chen", role: "user", avatar: 8, department: "销售部", position: "销售经理" },
   ];
   for (const m of members) {
     const avatarUrl = `/images/profile/user-${m.avatar}.png`;
-    await prisma.contact.upsert({
+    await prisma.user.upsert({
       where: { email: m.email },
-      update: { name: m.name, type: ContactType.user, role: m.role, password: memberHash, avatarUrl, department: m.department },
+      update: {
+        name: m.name, role: m.role, password: memberHash, avatarUrl,
+        department: m.department, position: m.position, archived: false, archivedAt: null,
+      },
       create: {
-        email: m.email,
-        name: m.name,
-        type: ContactType.user,
-        role: m.role,
-        password: memberHash,
-        avatarUrl,
-        department: m.department,
+        email: m.email, name: m.name, role: m.role, password: memberHash,
+        avatarUrl, department: m.department, position: m.position,
       },
     });
   }
   console.log(`✓ seeded ${members.length} members (password 123456, alice@pms.com = admin)`);
 
-  // 系统级机器人 ominXBot：拥有最高权限（role=admin），负责把「创建 / 字段修改 / 阶段变更」
-  // 等操作历史写入各单据的 Chatter。不可登录（password 为空），仅作系统操作记录作者身份。
-  await prisma.contact.upsert({
+  // 系统级机器人 ominXBot：负责把「创建 / 字段修改 / 阶段变更」写入 Chatter。
+  // 不可登录（password 为空），仅作系统操作记录作者身份。
+  await prisma.user.upsert({
     where: { email: "bot@omnix.dev" },
-    update: { name: "ominXBot", type: ContactType.user, role: "admin", isSystem: true, password: null },
+    update: { name: "ominXBot", role: "admin", isSystem: true, password: null, archived: false, archivedAt: null },
     create: {
-      email: "bot@omnix.dev",
-      name: "ominXBot",
-      type: ContactType.user,
-      role: "admin",
-      isSystem: true,
-      password: null,
-      botCharacter: "mochi",
+      email: "bot@omnix.dev", name: "ominXBot", role: "admin",
+      isSystem: true, password: null, botCharacter: "mochi",
     },
   });
   console.log("✓ ensured system bot (ominXBot)");
 
-  // 服务账号 accio@omnix.dev：供 Accio Work（MCP Client）经 /mcp 调用时作为操作主体，
-  // 其创建的商机 source="Accio"、Chatter 署名 "Accio AI"，与人工操作区分。无密码不可登录。
-  await prisma.contact.upsert({
+  // 服务账号 accio@omnix.dev：供 Accio Work（MCP Client）经 /mcp 调用时作为操作主体。
+  // 无密码不可登录。
+  await prisma.user.upsert({
     where: { email: "accio@omnix.dev" },
-    update: { name: "Accio AI", type: ContactType.user, role: "user", isSystem: false, password: null },
-    create: {
-      email: "accio@omnix.dev",
-      name: "Accio AI",
-      type: ContactType.user,
-      role: "user",
-      isSystem: false,
-      password: null,
-    },
+    update: { name: "Accio AI", role: "user", isSystem: false, password: null, archived: false, archivedAt: null },
+    create: { email: "accio@omnix.dev", name: "Accio AI", role: "user", isSystem: false, password: null },
   });
   console.log("✓ ensured Accio service account (accio@omnix.dev)");
 
-  // 演示用「客户」类型联系人：联系人页的客户标签、商机「所属公司」下拉共用
-  const customers: Array<{
-    email: string;
-    name: string;
-    company: string;
-    customerType: string | null;
-    phone: string | null;
-    country: string | null;
-  }> = [
-    { email: "lin@hengxing.com", name: "林经理", company: "深圳恒星电子", customerType: "跨境电商类型", phone: "138-0011-2233", country: "中国" },
-    { email: "wang@yuan.cn", name: "王经理", company: "宁波远洋贸易", customerType: "传统贸易类型", phone: "139-0022-3344", country: "中国" },
-    { email: "chen@jinggong.com", name: "陈工", company: "东莞精工模具", customerType: "品牌 & 代工类型", phone: "137-0033-4455", country: "中国" },
-    { email: "zhao@liantuo.com", name: "赵经理", company: "上海联拓科技", customerType: "教育文旅类型", phone: "136-0044-5566", country: "中国" },
-    { email: "sun@hina.com", name: "孙主管", company: "广州海纳塑胶", customerType: "渠道分销 & 代理类", phone: "135-0055-6677", country: "中国" },
-    { email: "li@ruichi.com", name: "李经理", company: "苏州锐驰电机", customerType: "政企 & 单位采购类", phone: "134-0066-7788", country: "中国" },
-    { email: "amy@yihao.com", name: "Amy", company: "Hangzhou Yihao", customerType: "跨境电商类型", phone: "+86-571-8888", country: "中国" },
-    { email: "zhou@desheng.com", name: "周经理", company: "佛山德胜五金", customerType: "传统商超类型", phone: "133-0077-8899", country: "中国" },
+  // 客户演示数据：全系统唯一写入 Customer + CustomerContact（2026-11-22 重构后）。
+  // 旧 contacts 表的客户/联系人种子数据已按用户决策清空，不再 seed。
+  const customerSeeds = [
+    { name: "深圳恒星电子", contact: "林经理", email: "lin@hengxing.com", customerType: "跨境电商类型", source: "展会", phone: "138-0011-2233", country: "中国", stage: "潜在客户", industry: "消费电子", website: "https://hengxing.example.com" },
+    { name: "宁波远洋贸易", contact: "王经理", email: "wang@yuan.cn", customerType: "传统贸易类型", source: "转介绍", phone: "139-0022-3344", country: "中国", stage: "跟进中", industry: "进出口贸易", website: "https://yuantrade.example.com" },
+    { name: "东莞精工模具", contact: "陈工", email: "chen@jinggong.com", customerType: "品牌 & 代工类型", source: "独立站", phone: "137-0033-4455", country: "中国", stage: "成交", industry: "模具制造", website: "https://jinggong.example.com" },
+    { name: "上海联拓科技", contact: "赵经理", email: "zhao@liantuo.com", customerType: "教育文旅类型", source: "社媒", phone: "136-0044-5566", country: "中国", stage: "潜在客户", industry: "教育科技", website: "https://liantuo.example.com" },
+    { name: "广州海纳塑胶", contact: "孙主管", email: "sun@hina.com", customerType: "渠道分销 & 代理类", source: "展会", phone: "135-0055-6677", country: "中国", stage: "跟进中", industry: "塑胶制品", website: "https://haina.example.com" },
+    { name: "苏州锐驰电机", contact: "李经理", email: "li@ruichi.com", customerType: "政企 & 单位采购类", source: "拜访", phone: "134-0066-7788", country: "中国", stage: "成交", industry: "工业电机", website: "https://ruichi.example.com" },
+    { name: "Hangzhou Yihao", contact: "Amy", email: "amy@yihao.com", customerType: "跨境电商类型", source: "独立站", phone: "+86-571-8888", country: "中国", stage: "潜在客户", industry: "跨境电商", website: "https://yihao.example.com" },
+    { name: "佛山德胜五金", contact: "周经理", email: "zhou@desheng.com", customerType: "传统商超类型", source: "1688", phone: "133-0077-8899", country: "中国", stage: "跟进中", industry: "五金工具", website: "https://desheng.example.com" },
   ];
-  for (const c of customers) {
-    await prisma.contact.upsert({
-      where: { email: c.email },
-      update: {
-        name: c.name,
-        company: c.company,
-        type: ContactType.customer,
-        customerType: c.customerType,
-        phone: c.phone,
-        country: c.country,
-      },
-      create: {
-        email: c.email,
-        name: c.name,
-        company: c.company,
-        type: ContactType.customer,
-        customerType: c.customerType,
-        phone: c.phone,
-        country: c.country,
-      },
+  const alice = await prisma.user.findUnique({ where: { email: "alice@pms.com" } });
+  let customerSeeded = 0;
+  for (const c of customerSeeds) {
+    const found = await prisma.customer.findFirst({ where: { name: c.name } });
+    if (found) continue;
+    await prisma.$transaction(async (tx) => {
+      const created = await tx.customer.create({
+        data: {
+          name: c.name,
+          customerNo: "TEMP",
+          customerType: c.customerType,
+          source: c.source,
+          tags: [],
+          stage: c.stage,
+          industry: c.industry,
+          country: c.country,
+          website: c.website,
+          phone: c.phone,
+          email: c.email,
+          ownerId: alice?.id ?? null,
+          pool: "private",
+          enteredPrivateAt: new Date(),
+          nextRecycleAt: new Date(Date.now() + 30 * 86400000),
+        },
+      });
+      await tx.customer.update({
+        where: { id: created.id },
+        data: { customerNo: `CUS-${String(created.seq).padStart(6, "0")}` },
+      });
+      await tx.customerContact.create({
+        data: {
+          customerId: created.id,
+          name: c.contact,
+          email: c.email,
+          phone: c.phone,
+          isPrimary: true,
+        },
+      });
     });
+    customerSeeded++;
   }
-  console.log(`✓ seeded ${customers.length} customer contacts`);
+  console.log(`✓ seeded ${customerSeeded} customers (${customerSeeds.length} total, idempotent)`);
 
-  // 联系人应用（/apps/contacts）的 12 条 UI 数据：按现有 Contact 字段落库，不改表结构。
-  // dept→customerType，address→country，avatar 数字→avatarUrl 本地图片路径；
-  // starred/notes 存 Setting 键值表（contacts.ui.*），避免为展示字段加列。
-  const uiContacts = [
-    { name: "Georgeanna Ramero", email: "georgeanna.ramero@claimab.com", dept: "Sales", avatar: 1, starred: true },
-    { name: "Cami Macha", email: "cami.macha@claimab.com", dept: "Support", avatar: 2, starred: false },
-    { name: "Alda Ziemer", email: "alda.ziemer@claimab.com", dept: "Engineering", avatar: 3, starred: false },
-    { name: "Luciano Macpherson", email: "luciano.macpherson@claimab.com", dept: "Support", avatar: 4, starred: true },
-    { name: "Dalton Paden", email: "dalton.paden@claimab.com", dept: "Engineering", avatar: 5, starred: false },
-    { name: "Juan Granado", email: "juan.granado@claimab.com", dept: "Support", avatar: 6, starred: false },
-    { name: "Revan Allen", email: "revan.allen@claimab.com", dept: "Support", avatar: 7, starred: false },
-    { name: "Juley Huseman", email: "juley.huseman@claimab.com", dept: "Sales", avatar: 8, starred: true },
-    { name: "Bridgette Phung", email: "bridgette.phung@claimab.com", dept: "Engineering", avatar: 9, starred: false },
-    { name: "Ernest Cousins", email: "ernest.cousins@claimab.com", dept: "Support", avatar: 10, starred: false },
-    { name: "Nicolette Trapani", email: "nicolette.trapani@claimab.com", dept: "Engineering", avatar: 2, starred: false },
-    { name: "Virginia Bourdeau", email: "virginia.bourdeau@claimab.com", dept: "Support", avatar: 3, starred: false },
-  ];
-  const UI_NOTES =
-    "Obat le hel me vitgafoz aragac jejeh ef pusca rudfi umetoos pefkazo sukcif tokkiar omemij. Holi jivel mu mutecet zur lerta mujji dagip tija de rot pa nicsas hetnejo wud.";
-  for (const c of uiContacts) {
-    const row = await prisma.contact.upsert({
-      where: { email: c.email },
-      update: {
-        name: c.name,
-        type: ContactType.customer,
-        customerType: c.dept,
-        phone: "456-485-5623",
-        country: "19214 110th Rd, Saint Albans, NY, 1141",
-        company: "Muller Inc",
-        avatarUrl: `/images/profile/user-${c.avatar}.png`,
-      },
-      create: {
-        email: c.email,
-        name: c.name,
-        type: ContactType.customer,
-        customerType: c.dept,
-        phone: "456-485-5623",
-        country: "19214 110th Rd, Saint Albans, NY, 1141",
-        company: "Muller Inc",
-        avatarUrl: `/images/profile/user-${c.avatar}.png`,
-      },
-    });
-    // 空 update 保留用户后续在页面上改过的收藏/备注（seed 幂等且不覆盖业务修改）。
-    await prisma.setting.upsert({
-      where: { key: `contacts.ui.starred.${row.id}` },
-      create: { key: `contacts.ui.starred.${row.id}`, value: String(c.starred) },
-      update: {},
-    });
-    await prisma.setting.upsert({
-      where: { key: `contacts.ui.notes.${row.id}` },
-      create: { key: `contacts.ui.notes.${row.id}`, value: UI_NOTES },
-      update: {},
-    });
-  }
-  console.log(`✓ seeded ${uiContacts.length} contacts-app UI contacts`);
+  // 客户模块全局配置（回收策略），幂等
+  await prisma.customerSetting.upsert({
+    where: { key: "global" },
+    update: {},
+    create: {
+      key: "global",
+      scope: "global",
+      recycleDays: 30,
+      warningDays: 7,
+      autoRecycleEnabled: true,
+      protectDeal: true,
+      protectSample: true,
+      protectOrder: true,
+    },
+  });
 
   // 演示用产品：清掉历史 description 为空的脏数据后，仅在无产品时写入
   await prisma.product.deleteMany({ where: { description: null } });

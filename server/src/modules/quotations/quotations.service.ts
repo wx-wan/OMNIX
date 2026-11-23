@@ -56,7 +56,7 @@ export class QuotationsService {
   async createFromDeal(dto: CreateQuotationDto, actorId?: string) {
     const deal = await this.prisma.deal.findUnique({
       where: { id: dto.dealId },
-      include: { contact: true, stage: true },
+      include: { customer: true, stage: true },
     });
     if (!deal) throw new NotFoundException(`Deal ${dto.dealId} not found`);
 
@@ -80,8 +80,8 @@ export class QuotationsService {
         data: {
           number,
           dealId: deal.id,
-          contactId: deal.contactId,
-          shippingAddress: deal.contact?.country ?? null,
+          customerId: deal.customerId,
+          shippingAddress: deal.customer?.country ?? null,
           // 默认有效期：创建日期后延一个日历月
           validUntil: (() => {
             const d = new Date();
@@ -116,7 +116,7 @@ export class QuotationsService {
       where: dealId ? { dealId } : undefined,
       include: {
         deal: { select: { id: true, title: true } },
-        contact: { select: { id: true, name: true, country: true } },
+        customer: { select: { id: true, name: true, country: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -129,26 +129,22 @@ export class QuotationsService {
       where: { id },
       include: {
         deal: { select: { id: true, title: true, amount: true } },
-        contact: {
-          include: { parent: { select: { id: true, name: true } } },
-        },
+        customer: true,
       },
     });
     if (!q) throw new NotFoundException(`Quotation ${id} not found`);
     return {
       ...this.toListDto(q),
       deal: q.deal ? { id: q.deal.id, title: q.deal.title } : null,
-      contact: q.contact
+      customer: q.customer
         ? {
-            id: q.contact.id,
-            name: q.contact.name,
-            company: q.contact.company,
-            email: q.contact.email,
-            phone: q.contact.phone,
-            country: q.contact.country,
-            parent: q.contact.parent
-              ? { id: q.contact.parent.id, name: q.contact.parent.name }
-              : null,
+            id: q.customer.id,
+            name: q.customer.name,
+            customerNo: q.customer.customerNo,
+            email: q.customer.email,
+            phone: q.customer.phone,
+            country: q.customer.country,
+            address: q.customer.address,
           }
         : null,
       shippingAddress: q.shippingAddress,
@@ -202,13 +198,13 @@ export class QuotationsService {
 
   private toListDto(q: Quotation & {
     deal: { id: string; title: string } | null;
-    contact: { id: string; name: string; country: string | null } | null;
+    customer: { id: string; name: string; country: string | null } | null;
   }) {
     return {
       id: q.id,
       number: q.number,
       dealId: q.dealId,
-      contactId: q.contactId,
+      customerId: q.customerId,
       amount: q.amount != null ? q.amount.toNumber() : null,
       validUntil: q.validUntil?.toISOString() ?? null,
       deliveryDate: q.deliveryDate?.toISOString() ?? null,
@@ -216,7 +212,7 @@ export class QuotationsService {
       priceIncludeTax: q.priceIncludeTax,
       createdAt: q.createdAt.toISOString(),
       deal: q.deal,
-      contact: q.contact,
+      customer: q.customer,
     };
   }
 }

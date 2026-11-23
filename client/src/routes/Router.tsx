@@ -43,7 +43,8 @@ const ChatsApp = Loadable(lazy(() => import('../views/apps/chats')));
 const ChatAI = Loadable(lazy(() => import('../views/apps/chat-ai')));
 const ImageAI = Loadable(lazy(() => import('../views/apps/image-ai')));
 const CalendarApp = Loadable(lazy(() => import('../views/apps/calendar')));
-const ContactsApp = Loadable(lazy(() => import('../views/apps/contacts')));
+const CustomersApp = Loadable(lazy(() => import('../views/apps/customers')));
+const CustomerDetailApp = Loadable(lazy(() => import('../views/apps/customers/detail')));
 // 官网 kanban-application-02 看板
 const KanbanApp = Loadable(lazy(() => import('../views/apps/kanban')));
 
@@ -66,6 +67,10 @@ const SettingsApiKeysPage = Loadable(lazy(() => import('../views/workspace/setti
 const SettingsLayoutPage = Loadable(lazy(() => import('../views/workspace/settings/layout')));
 // 工作区默认值：事项类型 / 操作 / 阶段与天数
 const SettingsDefaultsPage = Loadable(lazy(() => import('../views/workspace/settings/defaults')));
+// Contacts V1.0：联系人配置中心
+const SettingsContactsPage = Loadable(lazy(() => import('../views/workspace/settings/contacts')));
+// RBAC：权限管理
+const SettingsPermissionsPage = Loadable(lazy(() => import('../views/workspace/settings/permissions')));
 // PMS 个人设置页：1:1 复刻自 pms-audit/dom/11-profile.*
 const ProfilePage = Loadable(lazy(() => import('../views/workspace/profile')));
 // 业务需求模块：九阶段空白表单占位 + 复刻 demo 的发票编辑页
@@ -171,9 +176,13 @@ const Router = [
           { path: '/settings/api-keys', element: <SettingsApiKeysPage /> },
           { path: '/settings/layout', element: <SettingsLayoutPage /> },
           { path: '/settings/defaults', element: <SettingsDefaultsPage /> },
+          { path: '/settings/contacts', element: <SettingsContactsPage /> },
+          { path: '/settings/permissions', element: <SettingsPermissionsPage /> },
           { path: '/profile', element: <ProfilePage /> },
           { path: '/faq', element: <FaqPage /> },
-          { path: '/apps/contacts', element: <ContactsApp /> },
+          { path: '/apps/contacts', element: <Navigate to="/apps/customers" replace /> },
+          { path: '/apps/customers', element: <CustomersApp /> },
+          { path: '/apps/customers/:id', element: <CustomerDetailApp /> },
         ],
       },
 

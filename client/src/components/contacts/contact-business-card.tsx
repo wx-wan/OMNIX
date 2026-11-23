@@ -7,11 +7,11 @@ import { useDropzone, useUpload } from "@uploadcn/react";
 import Lightbox from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
-import { Eye, FileText, ImagePlus, Loader2, RotateCcw, Trash2 } from "lucide-react";
+import { Eye, FileText, ImagePlus, Loader2, Trash2 } from "lucide-react";
 
+import Button22 from "@/components/shadcn-dashboard/button/button-22";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -179,33 +179,28 @@ function CardSide({
         )}
 
         {file && !disabled ? (
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1 bg-linear-to-t from-background/90 to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="absolute inset-0 bg-foreground/55 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
             <Button
               type="button"
-              size="icon-sm"
-              variant="secondary"
+              variant="ghost"
+              size="icon-xs"
               aria-label={t("View")}
+              title={t("View")}
               onClick={(event) => { event.stopPropagation(); onView(); }}
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white hover:bg-transparent hover:text-white"
             >
-              <Eye />
+              <Eye className="size-5" />
             </Button>
             <Button
               type="button"
-              size="icon-sm"
-              variant="secondary"
-              aria-label={t("Replace")}
-              onClick={(event) => { event.stopPropagation(); openPicker(); }}
-            >
-              <RotateCcw />
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="destructive"
+              variant="ghost"
+              size="icon-xs"
               aria-label={t("Remove")}
+              title={t("Remove")}
               onClick={(event) => { event.stopPropagation(); onRequestRemove(); }}
+              className="absolute right-2 top-2 rounded-full! bg-neutral-500/90 text-white hover:bg-neutral-500 hover:text-white"
             >
-              <Trash2 />
+              <Trash2 className="size-3.5" />
             </Button>
           </div>
         ) : null}
@@ -303,14 +298,12 @@ export function ContactBusinessCard({ value, onChange, disabled = false, classNa
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
+            <Button22
               onClick={() => {
                 if (removeSide) setSide(removeSide, null);
                 setRemoveSide(null);
               }}
-            >
-              {t("Remove")}
-            </AlertDialogAction>
+            />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

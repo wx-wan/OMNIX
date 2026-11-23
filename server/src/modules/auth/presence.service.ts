@@ -1,6 +1,5 @@
 import { Injectable, OnModuleDestroy } from "@nestjs/common";
 import { Observable, Subject } from "rxjs";
-import { ContactType } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 
 /** 在线状态：登录态 / 长时间无操作自动离开 / 用户手动请勿打扰 / 离线。 */
@@ -55,9 +54,8 @@ export class PresenceService implements OnModuleDestroy {
 
   /** 当前所有可登录成员的状态快照。 */
   async snapshot(): Promise<PresenceEntry[]> {
-    const rows = await this.prisma.contact.findMany({
+    const rows = await this.prisma.user.findMany({
       where: {
-        type: ContactType.user,
         password: { not: null },
         isSystem: false,
         archived: false,
@@ -86,7 +84,7 @@ export class PresenceService implements OnModuleDestroy {
   }
 
   async setStatus(userId: string, status: PresenceStatus): Promise<PresenceEntry[]> {
-    await this.prisma.contact.update({
+    await this.prisma.user.update({
       where: { id: userId },
       data: {
         presence: status,
@@ -99,14 +97,14 @@ export class PresenceService implements OnModuleDestroy {
 
   /** 前端活动心跳：刷新活动时间；若当前是自动 away 则恢复 online（busy 保持）。 */
   async heartbeat(userId: string): Promise<PresenceEntry[]> {
-    const user = await this.prisma.contact.findUnique({
+    const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { presence: true },
     });
     if (!user) return this.broadcast();
 
     const current = this.normalize(user.presence);
-    await this.prisma.contact.update({
+    await this.prisma.user.update({
       where: { id: userId },
       data: {
         lastActiveAt: new Date(),
@@ -123,9 +121,8 @@ export class PresenceService implements OnModuleDestroy {
     const offlineBefore = new Date(now - IDLE_OFFLINE_MS);
 
     // 只有登录态 online 会因短时空闲自动转 away；手动 busy 保持不打扰。
-    const active = await this.prisma.contact.updateMany({
+    const active = await this.prisma.user.updateMany({
       where: {
-        type: ContactType.user,
         presence: "online",
         OR: [{ lastActiveAt: null }, { lastActiveAt: { lt: awayBefore } }],
       },
@@ -133,9 +130,8 @@ export class PresenceService implements OnModuleDestroy {
     });
 
     // 超过更长阈值仍无活动（如浏览器直接关闭）则统一离线，手动 busy 也不例外。
-    const offline = await this.prisma.contact.updateMany({
+    const offline = await this.prisma.user.updateMany({
       where: {
-        type: ContactType.user,
         presence: { in: ["online", "away", "busy"] },
         OR: [{ lastActiveAt: null }, { lastActiveAt: { lt: offlineBefore } }],
       },

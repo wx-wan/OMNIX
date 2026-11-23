@@ -7,6 +7,7 @@ import React, {
   useRef,
   useCallback,
   useEffect,
+  useMemo,
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -61,6 +62,8 @@ interface AutocompleteProps {
   defaultValue?: string
   value?: string | null
   onValueChange?: (v: string | null) => void
+  /** 受控输入框文本；传入后输入框完全由此驱动，defaultInputValue 仅作非受控兜底。 */
+  inputValue?: string
   defaultInputValue?: string
   onInputValueChange?: (v: string) => void
   defaultOpen?: boolean
@@ -74,6 +77,7 @@ const Autocomplete = ({
   defaultValue,
   value: valueProp,
   onValueChange,
+  inputValue: inputValueProp,
   defaultInputValue = '',
   onInputValueChange,
   defaultOpen = false,
@@ -82,7 +86,8 @@ const Autocomplete = ({
   disabled = false
 }: AutocompleteProps) => {
   const [openState, setOpenState] = useState(defaultOpen)
-  const [inputValue, setInputValueState] = useState(defaultInputValue)
+  const [inputValueState, setInputValueState] = useState(defaultInputValue)
+  const inputValue = inputValueProp !== undefined ? inputValueProp : inputValueState
   const [selectedValue, setSelectedValue] = useState<string | null>(defaultValue ?? null)
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
   const [highlightedValue, setHighlightedValue] = useState<string | null>(null)
@@ -105,10 +110,10 @@ const Autocomplete = ({
 
   const setInputValue = useCallback(
     (v: string) => {
-      setInputValueState(v)
+      if (inputValueProp === undefined) setInputValueState(v)
       onInputValueChange?.(v)
     },
-    [onInputValueChange]
+    [inputValueProp, onInputValueChange]
   )
 
   const registerItem = useCallback((item: ItemMeta) => {
@@ -173,32 +178,38 @@ const Autocomplete = ({
     return () => document.removeEventListener('mousedown', handler)
   }, [isOpen, setOpen])
 
+  // 稳定 context value：输入时只有 inputValue 变化，其余回调/引用不变，
+  // 避免每次按键让几十~几百个 AutocompleteItem 全部重渲染。
+  const ctxValue = useMemo<AutocompleteCtx>(() => ({
+    open: isOpen,
+    setOpen,
+    inputValue,
+    setInputValue,
+    selectedValue: resolvedValue ?? null,
+    selectedLabel,
+    highlightedValue,
+    setHighlightedValue,
+    disabled,
+    inputWrapperRef,
+    inputRef,
+    popupRef,
+    itemsRef,
+    registerItem,
+    unregisterItem,
+    selectItem,
+    clearSelection,
+    highlightNext,
+    highlightPrev,
+    selectHighlighted,
+    onValueChange
+  }), [
+    isOpen, setOpen, inputValue, setInputValue, resolvedValue, selectedLabel,
+    highlightedValue, setHighlightedValue, disabled, registerItem, unregisterItem,
+    selectItem, clearSelection, highlightNext, highlightPrev, selectHighlighted, onValueChange
+  ])
+
   return (
-    <AutocompleteCtx.Provider
-      value={{
-        open: isOpen,
-        setOpen,
-        inputValue,
-        setInputValue,
-        selectedValue: resolvedValue ?? null,
-        selectedLabel,
-        highlightedValue,
-        setHighlightedValue,
-        disabled,
-        inputWrapperRef,
-        inputRef,
-        popupRef,
-        itemsRef,
-        registerItem,
-        unregisterItem,
-        selectItem,
-        clearSelection,
-        highlightNext,
-        highlightPrev,
-        selectHighlighted,
-        onValueChange
-      }}
-    >
+    <AutocompleteCtx.Provider value={ctxValue}>
       {children}
     </AutocompleteCtx.Provider>
   )

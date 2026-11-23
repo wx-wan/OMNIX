@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -86,7 +87,7 @@ export default function SettingsGeneral() {
                   />
                 </Field>
               </div>
-              <Button type="submit">{t("Save")}</Button>
+              <ButtonSaveDemo type="submit">{t("Save")}</ButtonSaveDemo>
             </form>
           </CardContent>
         </Card>
@@ -109,7 +110,7 @@ export default function SettingsGeneral() {
                   <Input id="logo" name="logo" placeholder="https://..." />
                 </Field>
               </div>
-              <Button type="submit">{t("Save logo")}</Button>
+              <ButtonSaveDemo type="submit">{t("Save logo")}</ButtonSaveDemo>
             </form>
           </CardContent>
         </Card>
@@ -143,7 +144,7 @@ export default function SettingsGeneral() {
                 <Label htmlFor="ws-website">{t("Website")}</Label>
                 <Input id="ws-website" name="website" placeholder="https://workspace.com" />
               </Field>
-              <Button type="submit">{t("Save links")}</Button>
+              <ButtonSaveDemo type="submit">{t("Save links")}</ButtonSaveDemo>
             </form>
           </CardContent>
         </Card>

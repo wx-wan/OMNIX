@@ -1,6 +1,7 @@
 
 import { Trash2 } from "lucide-react";
 import { useState, useContext, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import {
   Tooltip,
@@ -16,6 +17,7 @@ import { SearchIcon } from "lucide-react";
 import { notesType } from "src/types/apps/notes";
 
 const Notelist = () => {
+  const { t } = useTranslation();
   const { notes, selectNote, deleteNote } = useContext(NotesContext);
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [activeNoteId, setActiveNoteId] = useState<any | null>(null);
@@ -116,12 +118,12 @@ const Notelist = () => {
                                 }
                                 size="icon"
                                 onClick={() => deleteNote(note.id)}
-                                aria-label="Delete note"
+                                aria-label={t("Delete")}
                               >
                                 <Trash2 size={18} />
                               </Button>
                             </TooltipTrigger>
-                            <TooltipContent>Delete</TooltipContent>
+                            <TooltipContent>{t("Delete")}</TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
                       </div>

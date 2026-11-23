@@ -17,6 +17,8 @@ export type ProjectInput = {
   progress?: number;
   archived?: boolean;
   teamId?: string | null;
+  /** 关联 / 解除关联客户。 */
+  customerId?: string | null;
   stage?: string;
   no?: string;
   /** 阶段日程：预估起止 + 实际完成时间，见 WsProject.stageSchedule。 */

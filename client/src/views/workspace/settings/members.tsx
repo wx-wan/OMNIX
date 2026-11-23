@@ -8,8 +8,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Ellipsis,
+  History,
   Lock,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
 } from "lucide-react";
 import {
@@ -41,6 +44,7 @@ import {
 } from "@/components/ui/table";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -48,13 +52,13 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { avatarSrc } from "@/views/apps/shared";
-import { roleLabel, useUsers } from "@/api/auth/use-users";
+import { roleLabel, useUsers, useAuditLogs, type MemberUser } from "@/api/auth/use-users";
+import { rbacOps, useAllMemberRoles, useRbacRoles } from "@/api/rbac/use-rbac";
 import { presenceStyles } from "@/lib/presence";
 import { SettingsLayout, SettingsSelect } from "./index";
 
@@ -69,13 +73,25 @@ export default function SettingsMembers() {
   const { t } = useTranslation();
   const { user, presence } = useAuth();
   const isAdmin = user?.role === "admin" || isSuperAdmin(user?.role);
-  const { users, isLoading, updateRole, remove } = useUsers();
+  const [showArchived, setShowArchived] = useState(false);
+  const {
+    users, isLoading, updateRole, create, update, archive, restore,
+  } = useUsers({ includeArchived: showArchived });
+  const { data: businessRoles } = useRbacRoles();
+  const { data: memberRoles, mutate: mutateMemberRoles } = useAllMemberRoles();
+  const roleOptions = (businessRoles ?? []).filter((role) => role.type === "business");
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteRole, setInviteRole] = useState("user");
+  const [inviteForm, setInviteForm] = useState({ name: "", email: "", password: "", department: "", position: "" });
+  const [inviteSaving, setInviteSaving] = useState(false);
+  const [editingMember, setEditingMember] = useState<MemberUser | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", email: "", department: "", position: "", password: "" });
+  const [auditOpen, setAuditOpen] = useState(false);
+  const { logs: auditLogs } = useAuditLogs();
 
   const filtered = users.filter(
     (member) =>
@@ -96,6 +112,59 @@ export default function SettingsMembers() {
     }
   }
 
+  function toggleBusinessRole(userId: string, roleId: string, checked: boolean) {
+    const current = memberRoles?.[userId] ?? [];
+    const next = checked ? [...new Set([...current, roleId])] : current.filter((id) => id !== roleId);
+    void run(async () => {
+      await rbacOps.setMemberRoles(userId, next);
+      await mutateMemberRoles();
+    }, t("Role updated"));
+  }
+
+  async function submitInvite(event: React.FormEvent) {
+    event.preventDefault();
+    if (!inviteForm.name.trim() || !inviteForm.email.trim()) return;
+    setInviteSaving(true);
+    try {
+      await create({
+        name: inviteForm.name.trim(),
+        email: inviteForm.email.trim(),
+        password: inviteForm.password || undefined,
+        role: inviteRole,
+        department: inviteForm.department || undefined,
+        position: inviteForm.position || undefined,
+      });
+      toast.success(t("Member created"));
+      setInviteOpen(false);
+      setInviteForm({ name: "", email: "", password: "", department: "", position: "" });
+    } catch (error) {
+      toast.error((error as Error).message || t("Operation failed"));
+    } finally {
+      setInviteSaving(false);
+    }
+  }
+
+  function openEdit(member: MemberUser) {
+    setEditingMember(member);
+    setEditForm({
+      name: member.name, email: member.email,
+      department: member.department ?? "", position: member.position ?? "", password: "",
+    });
+  }
+
+  async function submitEdit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editingMember) return;
+    await run(async () => {
+      await update(editingMember.id, {
+        name: editForm.name.trim(), email: editForm.email.trim(),
+        department: editForm.department, position: editForm.position,
+        ...(editForm.password ? { password: editForm.password } : {}),
+      });
+      setEditingMember(null);
+    }, t("Saved successfully"));
+  }
+
   return (
     <SettingsLayout>
       <Card className="w-full gap-0 border border-border py-0 ring-0">
@@ -106,10 +175,14 @@ export default function SettingsMembers() {
               {t("{{n}} members in this workspace", { n: users.length })}
             </CardDescription>
           </div>
-          <CardAction>
+          <CardAction className="flex items-center gap-2">
+            <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => setAuditOpen(true)}>
+              <History />
+              {t("Audit log")}
+            </Button>
             <Button size="sm" className="cursor-pointer" onClick={() => setInviteOpen(true)}>
               <Plus />
-              {t("Invite member")}
+              {t("Add member")}
             </Button>
           </CardAction>
         </CardHeader>
@@ -133,6 +206,14 @@ export default function SettingsMembers() {
               formatOption={(value) => (value === "all" ? t("All roles") : t(roleLabel(value)))}
               className="w-36 cursor-pointer dark:border-border dark:bg-background"
             />
+            <Button
+              variant={showArchived ? "secondary" : "ghost"}
+              size="sm"
+              className="cursor-pointer"
+              onClick={() => { setShowArchived((value) => !value); setPage(1); }}
+            >
+              {showArchived ? t("Showing archived") : t("Show archived")}
+            </Button>
           </div>
         </div>
 
@@ -143,15 +224,17 @@ export default function SettingsMembers() {
                 <TableRow className="hover:bg-transparent!">
                   <TableHead className="px-3">{t("Member")}</TableHead>
                   <TableHead className="px-3">{t("Role")}</TableHead>
+                  <TableHead className="px-3">{t("Business roles")}</TableHead>
                   <TableHead className="px-3">{t("Department")}</TableHead>
                   <TableHead className="px-3">{t("Join date")}</TableHead>
+                  <TableHead className="px-3">{t("Status")}</TableHead>
                   {isAdmin && <TableHead className="w-10 px-3" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading && (
                   <TableRow>
-                    <TableCell colSpan={isAdmin ? 5 : 4} className="px-3">
+                    <TableCell colSpan={isAdmin ? 7 : 6} className="px-3">
                       <Loading className="min-h-24" />
                     </TableCell>
                   </TableRow>
@@ -225,14 +308,51 @@ export default function SettingsMembers() {
                           </DropdownMenu>
                         )}
                       </TableCell>
+                      <TableCell className="px-3 py-3 text-sm">
+                        {isAdmin ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={<Button variant="outline" size="sm" className="h-8 max-w-40" />}
+                            >
+                              <span className="truncate">
+                                {(() => {
+                                  const ids = memberRoles?.[member.id] ?? [];
+                                  return ids.length
+                                    ? ids.map((id) => t(roleOptions.find((r) => r.id === id)?.code ?? id)).join(", ")
+                                    : t("Select roles");
+                                })()}
+                              </span>
+                              <ChevronDown />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent>
+                              {roleOptions.map((role) => (
+                                <DropdownMenuCheckboxItem
+                                  key={role.id}
+                                  checked={(memberRoles?.[member.id] ?? []).includes(role.id)}
+                                  onCheckedChange={(checked) => toggleBusinessRole(member.id, role.id, checked === true)}
+                                >
+                                  {t(role.code)}
+                                </DropdownMenuCheckboxItem>
+                              ))}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
                       <TableCell className="px-3 py-3 text-sm whitespace-nowrap text-muted-foreground">
                         {member.department || "—"}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm whitespace-nowrap text-muted-foreground">
                         {new Date(member.createdAt).toLocaleDateString()}
                       </TableCell>
+                      <TableCell className="px-3 py-3 text-sm">
+                        <span className={member.archived ? "text-destructive" : "text-muted-foreground"}>
+                          {member.archived ? t("Archived") : t("Active")}
+                        </span>
+                      </TableCell>
                       {isAdmin && <TableCell className="px-3 py-3">
-                        {isSuperAdmin(role) ? null : (
+                        {isSuperAdmin(role) || member.isSystem ? null : (
                           <DropdownMenu>
                             <DropdownMenuTrigger
                               render={
@@ -246,13 +366,24 @@ export default function SettingsMembers() {
                               <Ellipsis />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  void run(() => remove(member.id), t("Member removed"))
-                                }
-                              >
-                                {t("Remove")}
-                              </DropdownMenuItem>
+                              {!member.archived ? (
+                                <>
+                                  <DropdownMenuItem onClick={() => openEdit(member)}>
+                                    <Pencil />{t("Edit member")}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => void run(() => archive(member.id), t("Member archived"))}
+                                  >
+                                    {t("Archive")}
+                                  </DropdownMenuItem>
+                                </>
+                              ) : (
+                                <DropdownMenuItem
+                                  onClick={() => void run(() => restore(member.id), t("Member restored"))}
+                                >
+                                  <RotateCcw />{t("Restore")}
+                                </DropdownMenuItem>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         )}
@@ -316,24 +447,43 @@ export default function SettingsMembers() {
         </CardFooter>
       </Card>
 
+      {/* 新增成员：管理员直接建号，真实写入 User 表 */}
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{t("Invite member")}</DialogTitle>
-            <DialogDescription>
-              {t("Registration is open. Members can create accounts on the sign-up page.")}
-            </DialogDescription>
+            <DialogTitle>{t("Add member")}</DialogTitle>
           </DialogHeader>
-          <form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
+          <form className="space-y-4" onSubmit={(event) => void submitInvite(event)}>
+            <Field>
+              <Label htmlFor="invite-name">{t("Name")}</Label>
+              <Input id="invite-name" value={inviteForm.name}
+                onChange={(e) => setInviteForm((s) => ({ ...s, name: e.target.value }))}
+                placeholder={t("Name")} required />
+            </Field>
             <Field>
               <Label htmlFor="invite-email">{t("Email")}</Label>
-              <Input
-                id="invite-email"
-                name="email"
-                type="email"
-                placeholder="name@company.com"
-              />
+              <Input id="invite-email" type="email" value={inviteForm.email}
+                onChange={(e) => setInviteForm((s) => ({ ...s, email: e.target.value }))}
+                placeholder="name@company.com" required />
             </Field>
+            <Field>
+              <Label htmlFor="invite-password">{t("Initial password")}</Label>
+              <Input id="invite-password" type="text" value={inviteForm.password}
+                onChange={(e) => setInviteForm((s) => ({ ...s, password: e.target.value }))}
+                placeholder="123456" />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field>
+                <Label htmlFor="invite-dept">{t("Department")}</Label>
+                <Input id="invite-dept" value={inviteForm.department}
+                  onChange={(e) => setInviteForm((s) => ({ ...s, department: e.target.value }))} />
+              </Field>
+              <Field>
+                <Label htmlFor="invite-position">{t("Position")}</Label>
+                <Input id="invite-position" value={inviteForm.position}
+                  onChange={(e) => setInviteForm((s) => ({ ...s, position: e.target.value }))} />
+              </Field>
+            </div>
             <Field>
               <Label htmlFor="invite-role">{t("Role")}</Label>
               <SettingsSelect
@@ -341,25 +491,86 @@ export default function SettingsMembers() {
                 value={inviteRole}
                 onValueChange={setInviteRole}
                 options={ROLES}
-                formatOption={(value) => t(value)}
+                formatOption={(value) => t(roleLabel(value))}
                 className="w-full"
               />
             </Field>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setInviteOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
                 {t("Cancel")}
               </Button>
-              <Button
-                type="submit"
-                onClick={() => {
-                  setInviteOpen(false);
-                  toast.info(t("Registration is open. Members can create accounts on the sign-up page."));
-                }}
-              >
-                {t("Send invite")}
+              <Button type="submit" disabled={inviteSaving || !inviteForm.name.trim() || !inviteForm.email.trim()}>
+                {inviteSaving ? "…" : t("Create member")}
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 编辑成员资料 */}
+      <Dialog open={editingMember !== null} onOpenChange={(open) => !open && setEditingMember(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("Edit member")}</DialogTitle>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={(event) => void submitEdit(event)}>
+            <Field>
+              <Label htmlFor="edit-name">{t("Name")}</Label>
+              <Input id="edit-name" value={editForm.name}
+                onChange={(e) => setEditForm((s) => ({ ...s, name: e.target.value }))} required />
+            </Field>
+            <Field>
+              <Label htmlFor="edit-email">{t("Email")}</Label>
+              <Input id="edit-email" type="email" value={editForm.email}
+                onChange={(e) => setEditForm((s) => ({ ...s, email: e.target.value }))} required />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field>
+                <Label htmlFor="edit-dept">{t("Department")}</Label>
+                <Input id="edit-dept" value={editForm.department}
+                  onChange={(e) => setEditForm((s) => ({ ...s, department: e.target.value }))} />
+              </Field>
+              <Field>
+                <Label htmlFor="edit-position">{t("Position")}</Label>
+                <Input id="edit-position" value={editForm.position}
+                  onChange={(e) => setEditForm((s) => ({ ...s, position: e.target.value }))} />
+              </Field>
+            </div>
+            <Field>
+              <Label htmlFor="edit-password">{t("Reset password")}</Label>
+              <Input id="edit-password" type="text" value={editForm.password}
+                onChange={(e) => setEditForm((s) => ({ ...s, password: e.target.value }))}
+                placeholder={t("Leave blank to keep")} />
+            </Field>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditingMember(null)}>
+                {t("Cancel")}
+              </Button>
+              <Button type="submit">{t("Save")}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 成员操作审计日志 */}
+      <Dialog open={auditOpen} onOpenChange={setAuditOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("Audit log")}</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-96 space-y-2 overflow-y-auto text-sm">
+            {auditLogs.length ? auditLogs.map((log) => (
+              <div key={log.id} className="flex items-start justify-between gap-3 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <p className="font-medium">{t(log.action)} · {log.targetName ?? log.targetId ?? "—"}</p>
+                  <p className="text-xs text-muted-foreground">{log.actorName}</p>
+                </div>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {new Date(log.createdAt).toLocaleString()}
+                </span>
+              </div>
+            )) : <p className="py-4 text-muted-foreground">{t("No logs")}</p>}
+          </div>
         </DialogContent>
       </Dialog>
     </SettingsLayout>

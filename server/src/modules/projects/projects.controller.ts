@@ -19,8 +19,11 @@ export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
   @Get()
-  list(@Query("includeArchived") includeArchived?: string) {
-    return this.projects.list(includeArchived === "true");
+  list(
+    @Query("includeArchived") includeArchived?: string,
+    @Query("customerId") customerId?: string,
+  ) {
+    return this.projects.list(includeArchived === "true", customerId);
   }
 
   @Get(":id")

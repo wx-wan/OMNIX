@@ -1,42 +1,9 @@
-import { IsBoolean, IsOptional, IsString, IsNumber, IsEnum, ValidateNested } from "class-validator";
+import { IsBoolean, IsIn, IsOptional, IsString, IsNumber, IsEnum, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
-import { Priority, ContactType } from "@prisma/client";
+import { Priority } from "@prisma/client";
 import { DealLineDto } from "./deal-line.dto";
+import { UpdateDealCustomerDto } from "./deal-customer.dto";
 
-/** 商机关联的往来单位（联系人）可编辑字段（部分更新）。 */
-export class UpdateDealContactDto {
-  @IsOptional()
-  @IsString()
-  name?: string;
-
-  @IsOptional()
-  @IsEnum(ContactType)
-  type?: ContactType;
-
-  @IsOptional()
-  @IsString()
-  customerType?: string; // 客户类型（业务类型，区别于 type 实体类型）
-
-  @IsOptional()
-  @IsString()
-  company?: string;
-
-  @IsOptional()
-  @IsString()
-  email?: string;
-
-  @IsOptional()
-  @IsString()
-  phone?: string;
-
-  @IsOptional()
-  @IsString()
-  country?: string;
-
-  @IsOptional()
-  @IsString()
-  website?: string;
-}
 
 /** 商机关联的产品可编辑字段（部分更新）。 */
 export class UpdateDealProductDto {
@@ -114,7 +81,16 @@ export class UpdateDealDto {
   @IsString()
   source?: string;
 
-  /** 关联往来单位（公司/联系人）id；提交上来可切换所属公司或联系人。 */
+  @IsOptional()
+  @IsIn(["open", "won", "lost", "cancelled"])
+  lifecycleStatus?: "open" | "won" | "lost" | "cancelled";
+
+  /** 关联客户 id（Customer.id）；提交上来可切换所属客户。 */
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
+  /** 兼容旧字段 */
   @IsOptional()
   @IsString()
   contactId?: string;
@@ -129,8 +105,8 @@ export class UpdateDealDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => UpdateDealContactDto)
-  contact?: UpdateDealContactDto;
+  @Type(() => UpdateDealCustomerDto)
+  contact?: UpdateDealCustomerDto;
 
   @IsOptional()
   @ValidateNested()

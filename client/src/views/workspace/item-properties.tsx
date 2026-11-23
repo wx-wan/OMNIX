@@ -28,7 +28,7 @@ export function PropertyRow({ label, children }: { label: string; children: Reac
   return (
     <div className="flex items-center justify-between gap-3 py-3 text-sm">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1 text-end">{children}</span>
+      <span className="flex min-w-0 flex-1 justify-end text-end">{children}</span>
     </div>
   );
 }

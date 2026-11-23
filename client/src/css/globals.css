@@ -27,6 +27,15 @@
   }
 }
 
+@utility no-visible-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 /* 跟随 ThemeProvider 的 light/dark class，让原生控件（滚动条等）配色一致 */

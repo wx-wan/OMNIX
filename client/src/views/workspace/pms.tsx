@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ModuleShell } from "@/components/shared/module-shell";
 import {
   ArrowDown,
   ArrowUp,
@@ -59,19 +60,7 @@ export function PmsPage({
   /** 嵌入详情 tab 时去掉外壳与标题，只保留内容区。 */
   embedded?: boolean;
 }) {
-  if (embedded) return <div className="flex min-w-0 flex-1 flex-col">{children}</div>;
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-xl bg-background p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{title}</h1>
-          <p className="text-sm text-muted-foreground">{count}</p>
-        </div>
-        {segmented ? <div className="flex items-center gap-2">{segmented}</div> : null}
-      </div>
-      {children}
-    </div>
-  );
+  return <ModuleShell title={title} count={count} segmented={segmented} embedded={embedded}>{children}</ModuleShell>;
 }
 
 export function PmsSegmented({
@@ -188,9 +177,11 @@ export function PmsPopover({
 export function PmsNewButton({
   label,
   onClick,
+  icon: Icon = Plus,
 }: {
   label: string;
   onClick: () => void;
+  icon?: LucideIcon;
 }) {
   return (
     <button
@@ -198,7 +189,7 @@ export function PmsNewButton({
       onClick={onClick}
       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium whitespace-nowrap transition-colors hover:bg-muted"
     >
-      <Plus className="size-4" />
+      <Icon className="size-4" />
       {label}
     </button>
   );
@@ -210,6 +201,7 @@ export function PmsHeader({
   columns,
   showColumnsButton = true,
   reserveActions = false,
+  showIconSlot = true,
   onColumnsClick,
   columnsMenu,
   titleW = "w-56 min-w-56",
@@ -218,6 +210,8 @@ export function PmsHeader({
   showColumnsButton?: boolean;
   /** 隐藏列按钮但行仍有 actions 列时占位，避免 flex-1 标题列吃掉 44px 造成列头与单元格错位。 */
   reserveActions?: boolean;
+  /** 客户列表不显示前置状态图标时同步去掉表头缩进。 */
+  showIconSlot?: boolean;
   onColumnsClick?: () => void;
   columnsMenu?: ReactNode;
   /** 首列（标题列）宽度，默认 w-56；个别页面可按需收窄。 */
@@ -225,7 +219,7 @@ export function PmsHeader({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex h-10 items-center gap-2 border-b px-3 pl-13">
+    <div className={cn("flex h-10 items-center gap-2 border-b px-3", showIconSlot ? "pl-13" : "pl-3")}>
       <span className={cn("flex-1 text-sm font-medium text-foreground", titleW)}>
         {t(columns[0].label)}
       </span>
@@ -346,6 +340,7 @@ export function PmsRow({
   href,
   titleW = "w-56 min-w-56",
   titleContent,
+  showIconSlot = true,
 }: {
   icon?: ReactNode;
   title: string;
@@ -359,6 +354,8 @@ export function PmsRow({
   titleW?: string;
   /** 可选：标题列自定义内容（如可编辑 Input）；提供时不包裹 button，避免嵌套交互元素。 */
   titleContent?: ReactNode;
+  /** 客户列表不显示前置图标时去掉 32px 图标槽位。 */
+  showIconSlot?: boolean;
 }) {
   const content = (
     <>
@@ -374,7 +371,7 @@ export function PmsRow({
   );
   return (
     <div className="group flex min-h-12 items-center gap-2 border-b px-3 py-2 transition-colors hover:bg-muted/50">
-      <div className="flex w-8 shrink-0 items-center justify-center">{icon}</div>
+      {showIconSlot ? <div className="flex w-8 shrink-0 items-center justify-center">{icon}</div> : null}
       <div className={cn("flex-1", titleW)}>
         <div className="flex min-w-0 items-center gap-2">
           {titleContent !== undefined ? (

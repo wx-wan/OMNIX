@@ -4,7 +4,6 @@ import {
   ForbiddenException,
   Injectable,
 } from "@nestjs/common";
-import { ContactType } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 
 /**
@@ -22,10 +21,9 @@ export class MemberGuard implements CanActivate {
     }>();
     const userId = req.session?.userId;
     if (!userId) return false;
-    const user = await this.prisma.contact.findUnique({ where: { id: userId } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (
       !user ||
-      user.type !== ContactType.user ||
       !user.password ||
       user.isSystem ||
       user.archived

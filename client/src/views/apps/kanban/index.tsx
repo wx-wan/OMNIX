@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   CalendarDays,
   CircleCheck,
@@ -130,6 +131,7 @@ const avatarUrl = (assignee: string) => {
 };
 
 const KanbanApp = () => {
+  const { t } = useTranslation();
   const [columns, setColumns] = useState<Column[]>(INITIAL_COLUMNS);
   const dragRef = useRef<{ colId: string; taskId: string } | null>(null);
   const [dialogCol, setDialogCol] = useState<string | null>(null);
@@ -256,14 +258,17 @@ const KanbanApp = () => {
                       dropTask(col.id, task.id);
                     }}
                   >
-                    <button
+                    <Button
                       type="button"
-                      aria-label="Delete task"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t("Delete")}
+                      title={t("Delete")}
                       onClick={() => removeTask(col.id, task.id)}
-                      className="absolute end-2 top-2 hidden h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/5 hover:text-primary group-hover:flex"
+                      className="absolute end-2 top-2 hidden text-muted-foreground hover:text-destructive group-hover:flex"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                     <p className="pe-6 text-sm leading-snug">{task.title}</p>
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

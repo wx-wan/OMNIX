@@ -31,6 +31,8 @@ export interface StageDefaultItem {
   action?: string;
   /** 经办角色：按部门解析（设计/技术/采购），缺省或 lead 用项目负责人。 */
   assigneeRole?: SeedAssigneeRole;
+  /** 必做事项：项目创建后不允许删除；选做事项可删除。 */
+  mandatory?: boolean;
 }
 
 /** 工作区默认值：事项类型 / 操作 / 阶段（描述、天数、默认 task/issue），JSON 存 KV。 */
@@ -109,6 +111,7 @@ const normalizeItems = (items: unknown): StageDefaultItem[] =>
           assigneeRole: ASSIGNEE_ROLES.includes(item.assigneeRole as SeedAssigneeRole)
             ? (item.assigneeRole as SeedAssigneeRole)
             : undefined,
+          mandatory: item.mandatory === true,
         }))
         .filter((item) => item.title.length > 0)
     : [];

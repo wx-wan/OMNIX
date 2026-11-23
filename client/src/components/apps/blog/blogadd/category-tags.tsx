@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import React from "react";
 
 const CategoryTags = () => {
+  const { t } = useTranslation();
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState<string>("");
 
@@ -103,11 +105,17 @@ const CategoryTags = () => {
                   className="flex items-center rounded-full bg-primary/5 px-2 py-1 text-sm text-primary"
                 >
                   {cat}
-                  <X
-                    size={12}
-                    className="ml-1 cursor-pointer"
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t("Remove")}
+                    title={t("Remove")}
+                    className="ms-1 size-4 text-primary"
                     onClick={() => handleCatDelete(cat)}
-                  />
+                  >
+                    <X className="size-3" />
+                  </Button>
                 </span>
               ))}
 

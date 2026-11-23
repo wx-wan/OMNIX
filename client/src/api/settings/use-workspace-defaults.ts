@@ -8,7 +8,9 @@ export type StageDefaultItem = {
   type?: string;
   action?: string;
   /** 经办职位：按部门解析；缺省用项目负责人。 */
-  assigneeRole?: "design" | "art" | "operations" | "shipping" | "purchase" | "engineering" | "lead";
+  assigneeRole?: "business" | "design" | "art" | "operations" | "shipping" | "purchase" | "engineering" | "quality" | "lead";
+  /** 必做事项：生成后不允许删除。 */
+  mandatory?: boolean;
 };
 
 export type WorkspaceStageDefault = {

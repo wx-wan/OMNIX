@@ -548,7 +548,7 @@ export type SeedTask = {
   assigneeRole: SeedAssigneeRole;
   /** 事项类型预设：默认 output；建立客户画像为 input。 */
   type?: "input" | "output" | "prompt";
-  /** 操作记录预设：建立客户画像记录「新建联系人」。 */
+  /** 操作记录预设：建立客户画像记录「新建客户」。 */
   action?: string;
 };
 

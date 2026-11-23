@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import {
   ArrowDown,
   ArrowUp,
@@ -500,15 +501,18 @@ export default function TasksPage({
                             />
                           </td>
                           <td className="w-10 p-2 px-3 py-3 align-middle whitespace-nowrap text-right">
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon-sm"
                               aria-label={t("Delete")}
-                              title={t("Delete")}
+                              title={task.mandatory ? t("Mandatory item cannot be deleted") : t("Delete")}
+                              disabled={task.mandatory === true}
                               onClick={() => removeTask(task.id)}
-                              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                              className="text-muted-foreground hover:text-destructive"
                             >
                               <Trash2 className="size-3.5" />
-                            </button>
+                            </Button>
                           </td>
                         </tr>
                       ))

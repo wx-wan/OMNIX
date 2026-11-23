@@ -17,12 +17,10 @@ enum Priority {
   high
 }
 
-// 统一往来单位 / 联系人类型：客户、供应商、用户（系统账号）
-enum ContactType {
-  customer
-  supplier
-  user
-}
+// 2026-11-22 全系统重构：删除旧的 Contact 单表多态模型。
+// - 内部成员 / 登录账号 → 独立 User 表（沿用原 Contact.id，保证所有字符串引用不失效）
+// - 客户主数据 / 联系人 → Customer + CustomerContact
+// - 归属历史 / 跟进 / 回收配置 → 由 customers 模块接管（物理表名保留，避免数据迁移）
 
 // CRM 销售阶段（看板列）
 model Stage {
@@ -39,70 +37,298 @@ model Stage {
   @@map("stages")
 }
 
-// 统一往来单位 / 联系人（扁平化单表，贴近 Odoo res.partner 范式）
-// - type 区分 客户 / 供应商 / 用户
-// - name 为组织名称（公司）或个人姓名
-// - isCompany 标记本条是否为「公司」（Odoo 的 is_company）
-// - parentId / parent / children 构成自关联：个人指向所属公司，公司下挂其联系人
-//   （双向关联，等价于 Odoo 的 parent_id / child_ids）
-// - company 为旧版个人所属公司文本，迁移脚本已将其转为 parentId 关联并清空；仅作历史兼容
-// - password / role 仅 type=user 用于登录
-model Contact {
-  id        String      @id @default(cuid())
-  type      ContactType @default(customer)
-  customerType String? // 客户类型（业务类型：终端客户/贸易商/工厂 等；区别于 type 实体类型）
-  name      String // 组织名称 或 个人姓名 *
-  company   String? // 旧版个人所属公司文本（迁移后清空，展示改用 parent.name）
-  isCompany Boolean   @default(false) @map("is_company") // 是否为公司（区别于个人联系人）
-  parentId  String?   @map("parent_id") // 所属公司（个人指向公司，自关联）
-  parent    Contact?  @relation("CompanyChildren", fields: [parentId], references: [id])
-  children  Contact[] @relation("CompanyChildren")
-  email     String? @unique // 邮箱唯一（登录按邮箱定位）
-  phone     String?
-  country   String? // 国家地区
-  website   String? // 官网
-  source     String? @map("source") // 客户来源（公司常用信息）
-  landline   String? @map("landline") // 座机（公司常用信息，区别于个人 phone）
-  nickname   String? @map("nickname") // 昵称
-  socialPlatform String? @map("social_platform") // 社交平台
-  socialAccount  String? @map("social_account") // 社交账号
-  mobile     String? @map("mobile") // 联系电话（手机）
-  jobRank    String? @map("job_rank") // 职级
-  birthday   DateTime? @map("birthday") // 生日
-  gender     String? @map("gender") // 性别
-  contactNotes String? @map("contact_notes") // 联系人备注（区别于设置 KV 的 notes）
-  password  String? // 仅 type=user 用于登录
-  role      String? // 仅 type=user：admin | user
-  position  String? // 职位（设计 / 跟单 等；管理员可配置，用于设计单/打样单协助负责人筛选）
-  department String? @map("department") // 部门（如 销售部 / 技术部 / 设计部；设置-成员页展示）
-  isSystem  Boolean @default(false) // 系统级机器人（如 ominXBot），拥有最高权限并负责记录操作历史
-  botCharacter String? @default("mochi") // 系统机器人的 3D 形象（wobnimo 角色 id），仅 isSystem 使用
-  avatarUrl String? @map("avatar_url") // 头像 URL（如 MCP 代理用户 Accio work 用 web 头像）
-  // 名片正反面：JSON 存 { id, url, thumbnailUrl, filename }，不存 Base64。
-  businessCardFront Json? @map("business_card_front")
-  businessCardBack  Json? @map("business_card_back")
-  aiGenerated Boolean @default(false) @map("ai_generated") // 是否由 Accio AI 抓取生成（信息不保真，待核实）
-  archived  Boolean @default(false) @map("archived") // 归档：关联了商机的往来单位不允许删除，只能归档隐藏
-  // 在线状态（后端状态机维护）：online 登录态 | away 长时间无操作 | busy 用户手动「请勿打扰」| offline 离线
-  presence  String  @default("offline") @map("presence")
-  lastActiveAt DateTime? @map("last_active_at") // 最近一次前端活动上报，用于自动判定 away
-  deals     Deal[]
-  quotations Quotation[]
+// 客户主表（参考小满 OKKI CRM 客户模块）。全系统唯一的客户实体，
+// 2026-11-22 重构后由 customers 模块独占，承载 CRUD + 归属流转 + 跟进 + 回收配置。
+model Customer {
+  id              String   @id @default(cuid())
+  customerNo      String   @unique @map("customer_no") // 客户编号 CUS-000001（序号排序）
+  seq             Int      @unique @default(autoincrement()) // 编号序号源
+  name            String // 公司名称 *
+  customerType    String?  @map("customer_type") // 客户类型
+  source          String? // 客户来源
+  tags            String[] @default([]) // 客户标签
+  level           String? // 客户等级 / 采购意向
+  stage           String? // 客户阶段
+  industry        String? // 行业 / 主营产品
+  country         String? // 国家地区
+  province        String?
+  city            String?
+  address         String?
+  website         String? // 公司网址
+  phone           String? // 座机
+  fax             String?
+  email           String?
+  ownerId         String?  @map("owner_id") // 负责人（User.id）
+  owner           User?    @relation("CustomerOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  pool            String   @default("public") @map("pool") // public | private
+  enteredPrivateAt DateTime? @map("entered_private_at")
+  lastEffectiveFollowupAt DateTime? @map("last_effective_followup_at")
+  nextRecycleAt   DateTime? @map("next_recycle_at")
+  lastRecycledAt  DateTime? @map("last_recycled_at")
+  ownerVersion    Int      @default(0) @map("owner_version")
+  remark          String? // 公司备注
+  logoUrl         String?  @map("logo_url")
+  aiGenerated     Boolean  @default(false) @map("ai_generated")
+  archived        Boolean  @default(false)
+  contacts        CustomerContact[]
+  deals           Deal[]
+  quotations      Quotation[]
+  activities      CustomerActivity[]
+  history         CustomerOwnershipHistory[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([customerNo])
+  @@index([ownerId])
+  @@index([pool, ownerId])
+  @@index([createdAt])
+  @@map("customers")
+}
+
+// 客户下联系人（独立一对多）；名片 JSON 存 { id, url, thumbnailUrl, filename }，不存 Base64。
+model CustomerContact {
+  id                String   @id @default(cuid())
+  customerId        String   @map("customer_id")
+  customer          Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name              String
+  nickname          String?
+  email             String?
+  phone             String?
+  mobile            String?
+  jobRank           String?  @map("job_rank")
+  position          String?
+  birthday          DateTime?
+  gender            String?
+  socialAccounts    Json?    @map("social_accounts") // [{ platform, account }]
+  phoneNumbers      Json?    @map("phone_numbers")   // [{ areaCode, number }]
+  avatarUrl         String?  @map("avatar_url")
+  businessCardFront Json?    @map("business_card_front")
+  businessCardBack  Json?    @map("business_card_back")
+  businessCardFiles Json?    @map("business_card_files") // [{ id, url, thumbnailUrl, filename }]，最多 10 张
+  contactNotes      String?  @map("contact_notes")
+  isPrimary         Boolean  @default(false) @map("is_primary")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([customerId, isPrimary])
+  @@map("customer_contacts")
+}
+
+// 内部成员 / 登录账号（2026-11-22 从旧 Contact 单表拆出，独立管理）。
+// 沿用原 Contact.id：ChatterMessage.authorId、Notification.userId、
+// RbacMemberRole.userId、OAuthToken.userId、各单据负责人 ID 均为字符串引用，无需迁移。
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique // 登录账号（唯一）
+  name          String
+  password      String? // bcrypt 哈希；系统机器人/服务号为空，不可登录
+  role          String   @default("user") // super_admin | admin | user | viewer
+  department    String?  @map("department") // 部门（成员页展示）
+  position      String?  // 职位（设计 / 跟单 等，用于单据协助负责人筛选）
+  avatarUrl     String?  @map("avatar_url")
+  isSystem      Boolean  @default(false) @map("is_system") // 系统机器人（ominXBot）/ 服务号（Accio）
+  botCharacter  String?  @map("bot_character")
+  presence      String   @default("offline") @map("presence") // online | away | busy | offline
+  lastActiveAt  DateTime? @map("last_active_at")
+  archived      Boolean  @default(false) @map("archived") // 软删除，可恢复
+  archivedAt    DateTime? @map("archived_at") // 归档时间（恢复时清空）
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  ownedCustomers    Customer[] @relation("CustomerOwner")
   designResponsible DesignOrder[] @relation("DesignOrderResponsible")
   designAssistant   DesignOrder[] @relation("DesignOrderAssistant")
   sampleResponsible SampleOrder[] @relation("SampleOrderResponsible")
+  sampleAssistant   SampleOrder[] @relation("SampleOrderAssistant")
   ecoRequested      EngineeringChange[] @relation("EcoRequestedBy")
   ecoApproved       EngineeringChange[] @relation("EcoApprovedBy")
-  sampleAssistant   SampleOrder[] @relation("SampleOrderAssistant")
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  auditLogs         AuditLog[] @relation("AuditActor")
 
-  @@index([type])
-  @@index([parentId])
-  // 列表高频过滤组合：isCompany + archived（公司维护表 / 归档切换）+ 按 createdAt 倒序分页
-  @@index([isCompany, archived])
-  @@index([createdAt])
-  @@map("contacts")
+  @@index([role])
+  @@index([archived])
+  @@map("users")
+}
+
+// 成员操作审计日志：新增 / 编辑 / 改角色 / 归档 / 恢复 / 改密码全部留痕。
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?  @map("actor_id") // 操作人 User.id
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorName  String   @map("actor_name") // 操作人姓名快照（成员被删后仍可读）
+  action     String   // member.create | member.update | member.role | member.archive | member.restore ...
+  targetType String   @map("target_type") // user | customer | ...
+  targetId   String?  @map("target_id")
+  targetName String?  @map("target_name")
+  detail     Json?    // 变更前后字段快照
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+// 客户归属历史：领取 / 释放 / 转交 / 分配 / 自动回收均写历史。
+// 物理表名沿用 contact_ownership_history，contact_id 列现语义为 Customer.id。
+model CustomerOwnershipHistory {
+  id            String   @id @default(cuid())
+  customerId    String   @map("contact_id")
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  fromOwnerId   String?  @map("from_owner_id")
+  toOwnerId     String?  @map("to_owner_id")
+  fromPool      String?  @map("from_pool")
+  toPool        String?  @map("to_pool")
+  operationType String   @map("operation_type")
+  operatorId    String?  @map("operator_id")
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([customerId, createdAt])
+  @@index([operatorId])
+  @@map("contact_ownership_history")
+}
+
+// 客户跟进记录：只有 isEffectiveFollowup=true 才重置回收周期。
+model CustomerActivity {
+  id                String   @id @default(cuid())
+  customerId        String   @map("contact_id")
+  customer          Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  contactPersonId   String?  @map("contact_person_id")
+  operatorId        String?  @map("operator_id")
+  activityType      String   @map("activity_type")
+  content           String
+  isEffectiveFollowup Boolean @default(false) @map("is_effective_followup")
+  happenedAt        DateTime @default(now()) @map("happened_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([customerId, happenedAt])
+  @@index([operatorId])
+  @@map("contact_activities")
+}
+
+// 统一角色权限中心：系统身份在 User.role；业务角色由 RBAC 管理。
+model RbacRole {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  nameZh      String?  @map("name_zh")
+  type        String   @default("business") // system | business
+  description String?
+  builtIn     Boolean  @default(false) @map("built_in")
+  active      Boolean  @default(true)
+  dataScope   String   @default("own_public") @map("data_scope") // own | own_public | all
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("rbac_roles")
+}
+
+model RbacPermission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  nameZh      String?  @map("name_zh")
+  module      String
+  resource    String
+  action      String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("rbac_permissions")
+}
+
+model RbacRolePermission {
+  roleId       String   @map("role_id")
+  permissionId String   @map("permission_id")
+  granted      Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("rbac_role_permissions")
+}
+
+model RbacMemberRole {
+  userId    String   @map("user_id")
+  roleId    String   @map("role_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by")
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("rbac_member_roles")
+}
+
+model RbacRoleChange {
+  id         String   @id @default(cuid())
+  roleId     String   @map("role_id")
+  action     String
+  payload    Json?
+  operatorId String?  @map("operator_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([roleId, createdAt])
+  @@map("rbac_role_changes")
+}
+
+// 客户模块配置：全局或成员级（privateLimit 为 null 表示不限制）。
+// 由 customers 模块独占，物理表名沿用 contact_settings。
+model CustomerSetting {
+  id                  String   @id @default(cuid())
+  key                 String   @unique
+  scope               String   @default("global") // global | user
+  userId              String?  @map("user_id") // User.id
+  recycleDays         Int?     @map("recycle_days")
+  warningDays         Int?     @map("warning_days")
+  autoRecycleEnabled  Boolean  @default(true) @map("auto_recycle_enabled")
+  protectDeal         Boolean  @default(true) @map("protect_deal")
+  protectSample       Boolean  @default(true) @map("protect_sample")
+  protectOrder        Boolean  @default(true) @map("protect_order")
+  privateLimit        Int?     @map("private_limit")
+  updatedBy           String?  @map("updated_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@index([scope, userId])
+  @@map("contact_settings")
+}
+
+// 站内通知：自动回收预警 / 归属变更通知
+model Notification {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  type       String
+  title      String
+  body       String
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  dedupeKey  String?  @map("dedupe_key")
+  readAt     DateTime? @map("read_at")
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+// 自动任务执行日志：预警 / 自动回收
+model RecycleJobLog {
+  id            String    @id @default(cuid())
+  jobType       String    @map("job_type") // warning | recycle
+  periodKey     String    @map("period_key")
+  status        String    @default("running") // running | success | failed
+  processedCount Int      @default(0) @map("processed_count")
+  failedCount   Int       @default(0) @map("failed_count")
+  message       String?
+  startedAt     DateTime  @default(now()) @map("started_at")
+  finishedAt    DateTime? @map("finished_at")
+
+  @@unique([jobType, periodKey])
+  @@map("recycle_job_logs")
 }
 
 // 产品（新建商机时落库；也可在「产品」页独立维护）
@@ -204,9 +430,9 @@ model EngineeringChange {
   reason        String? // 变更原因
   impact        String? // 影响分析（成本/交期/合规等）
   requestedById String?          @map("requested_by_id")
-  requestedBy   Contact?         @relation("EcoRequestedBy", fields: [requestedById], references: [id])
+  requestedBy   User?            @relation("EcoRequestedBy", fields: [requestedById], references: [id])
   approvedById  String?          @map("approved_by_id")
-  approvedBy    Contact?         @relation("EcoApprovedBy", fields: [approvedById], references: [id])
+  approvedBy    User?            @relation("EcoApprovedBy", fields: [approvedById], references: [id])
   effectiveDate DateTime?        @map("effective_date") // 生效日期
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
@@ -242,11 +468,14 @@ model Deal {
   assignee    String? // 业务员
   meta        String? // 备注 / 日期
   source      String? // 来源（官网 / 转介绍 / 展会 等）
+  lifecycleStatus String @default("open") @map("lifecycle_status") // open | won | lost | cancelled
+  closedAt    DateTime? @map("closed_at")
+  closeResult String?   @map("close_result")
   stage       Stage     @relation(fields: [stageId], references: [id])
   stageId     String
   position    Int       @default(0) // 同阶段内排序
-  contact     Contact?  @relation(fields: [contactId], references: [id])
-  contactId   String?   @map("contact_id")
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  customerId  String?   @map("customer_id") // 唯一客户外键（2026-11-22 删除旧 contact_id）
   product     Product?  @relation(fields: [productId], references: [id])
   productId   String?   @map("product_id")
   linesJson   String? @map("lines_json") // 订单明细（含组合/备注/排序；行级数量与折扣随行存；空 productId 的产品行会落入产品库）
@@ -260,7 +489,7 @@ model Deal {
   updatedAt   DateTime  @updatedAt
 
   @@index([stageId])
-  @@index([contactId])
+  @@index([customerId])
   @@index([productId])
   @@map("deals")
 }
@@ -299,9 +528,9 @@ model DesignOrder {
   productName     String // 完善的产品名称（同步回写 Product.name）
   productType     String // 新品3D开发（设计） | 新品开发（设计）
   responsibleId   String?  @map("responsible_id") // 负责人=商机负责人（继承快照）
-  responsible     Contact? @relation("DesignOrderResponsible", fields: [responsibleId], references: [id])
-  assistantId     String?  @map("assistant_id") // 协助负责人=系统用户（Contact.type=user）
-  assistant       Contact? @relation("DesignOrderAssistant", fields: [assistantId], references: [id])
+  responsible     User?    @relation("DesignOrderResponsible", fields: [responsibleId], references: [id])
+  assistantId     String?  @map("assistant_id") // 协助负责人=系统用户（User）
+  assistant       User?    @relation("DesignOrderAssistant", fields: [assistantId], references: [id])
   status          String   @default("draft") // draft|designing|pending_review|approved|rejected
   mainImage       Json? // 产品主图 [{name,url}]
   threeViews      Json? // 三视图+上色位 [{name,url}]
@@ -332,9 +561,9 @@ model SampleOrder {
   designOrder        DesignOrder @relation(fields: [designOrderId], references: [id])
   sampleType         String // 11 种打样类型
   responsibleId      String?  @map("responsible_id") // 负责人=商机负责人（继承）
-  responsible        Contact? @relation("SampleOrderResponsible", fields: [responsibleId], references: [id])
-  assistantId        String?  @map("assistant_id") // 协助负责人=供应商职位「跟单」
-  assistant          Contact? @relation("SampleOrderAssistant", fields: [assistantId], references: [id])
+  responsible        User?    @relation("SampleOrderResponsible", fields: [responsibleId], references: [id])
+  assistantId        String?  @map("assistant_id") // 协助负责人=系统用户（User）
+  assistant          User?    @relation("SampleOrderAssistant", fields: [assistantId], references: [id])
   status             String   @default("pending") // pending|sampling|shipped|confirmed|rejected
   colorCode          String?  @map("color_code") // 色号要求
   quantity           Int      @default(1) // 样品数量
@@ -392,7 +621,7 @@ model ChatterMessage {
   id          String   @id @default(cuid())
   resModel    String // 业务模型标识，如 "deal"
   resId       String // 业务记录 id（如 deal.id）
-  authorId    String? // 作者 Contact id（系统记录用机器人 id；人工评论用登录用户 id）
+  authorId    String? // 作者 User id（系统记录用机器人 id；人工评论用登录用户 id）
   authorName  String // 作者名快照（便于展示，避免作者被删后丢失）
   authorIsBot Boolean  @default(false) // 是否系统机器人（ominXBot）发出的操作记录
   authorAvatar String? @map("author_avatar") // 作者头像 URL 快照（如 Accio work 的 web 头像），优先于首字母
@@ -422,8 +651,8 @@ model Quotation {
   number          String    @unique // 报价单号（S00001 起步）
   deal            Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
   dealId          String    @map("deal_id")
-  contact         Contact?  @relation(fields: [contactId], references: [id])
-  contactId       String?   @map("contact_id") // 与商机同步：引用商机选中的客户
+  customer        Customer? @relation(fields: [customerId], references: [id])
+  customerId      String?   @map("customer_id") // 与商机同步：唯一客户外键
   shippingAddress String?   @map("shipping_address") // 收货地址（多行文本，预填客户国家）
   validUntil      DateTime? @map("valid_until") // 有效期至（默认创建 +14 天）
   paymentTerms    String?   @map("payment_terms") // 付款条款
@@ -439,7 +668,7 @@ model Quotation {
   updatedAt       DateTime  @updatedAt
 
   @@index([dealId])
-  @@index([contactId])
+  @@index([customerId])
   @@index([templateId])
   @@map("quotations")
 }
@@ -503,6 +732,8 @@ model Task {
   action      String?   @default("")
   labelIds    String[]  @default([]) @map("label_ids")
   assigneeId  String?   @map("assignee_id")
+  /** 首选项标记的默认事项：必做事项不允许删除。 */
+  mandatory   Boolean   @default(false)
   dueDate     DateTime? @map("due_date")
   sprintId    String?   @map("sprint_id")
   estimate    Int?      // 预估工时（小时）
@@ -535,6 +766,8 @@ model Issue {
   assigneeId  String?   @map("assignee_id")
   /** 创建人：由后端按创建时的登录会话写入，前端不可指定或改写。 */
   reporterId  String?   @map("reporter_id")
+  /** 首选项标记的默认事项：必做事项不允许删除。 */
+  mandatory   Boolean   @default(false)
   sprintId    String?   @map("sprint_id") // 阶段 key（requirement/quotation/...）
   projectId   String    @map("project_id")
   createdAt   DateTime  @default(now())
@@ -558,6 +791,8 @@ model Project {
   progress    Int      @default(0)
   archived    Boolean  @default(false)
   teamId      String?  @map("team_id")
+  /// 项目所属客户（项目制：客户详情按此关联项目 / 任务 / 问题）。
+  customerId  String?  @map("customer_id")
   stage       String   @default("requirement")
   no          String   @default("")
   /// 九阶段日程：每阶段 { estimatedStart, estimatedEnd, completedAt }。
@@ -568,5 +803,6 @@ model Project {
 
   @@index([stage])
   @@index([archived])
+  @@index([customerId])
   @@map("projects")
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveDate } from "src/api/workspace/use-workspace";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "src/components/ui/button";
 import { DatePicker } from "src/components/ui/date-picker";
 import {
@@ -231,9 +232,9 @@ export function EditProjectDialog({
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>{t("Cancel")}</DialogClose>
-          <Button type="submit" form="edit-project-form">
+          <ButtonSaveDemo type="submit" form="edit-project-form">
             {t("Save Changes")}
-          </Button>
+          </ButtonSaveDemo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

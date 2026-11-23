@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import { createTask, updateTask } from "src/api/tasks/use-tasks";
 import { createIssue, updateIssue } from "src/api/issues/use-issues";
@@ -585,9 +587,9 @@ function DialogBody({
         </PmsField>
       ) : null}
 
-      <Button type="button" className="w-full" onClick={submit}>
+      <ButtonSaveDemo className="w-full" onClick={submit}>
         {t("Save")}
-      </Button>
+      </ButtonSaveDemo>
     </PmsSheet>
   );
 }
@@ -629,6 +631,7 @@ export function RowActions({
   zh: boolean;
   editIcon?: "edit" | "external";
 }) {
+  const { t } = useTranslation();
   const EditIcon = editIcon === "external" ? ArrowUpRight : Pencil;
   return (
     <div className="flex items-center justify-end gap-1">
@@ -651,7 +654,8 @@ export function RowActions({
           type="button"
           variant="ghost"
           size="icon"
-          aria-label={zh ? "删除" : "Delete"}
+          aria-label={t("Delete")}
+          title={t("Delete")}
           className="size-7 text-destructive"
           onClick={onDelete}
         >

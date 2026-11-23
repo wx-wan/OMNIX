@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * 事项「可选操作」：按类型给出预设，选择后只记录到事项的 action 字段。
- * - input 输入：新建联系人 / 产品需求 / 回款单 / 样品单 / 设计单；
+ * - input 输入：新建客户 / 产品需求 / 回款单 / 样品单 / 设计单；
  * - output 输出：报价单 / 打样单 / 设计单 / 合同；
  * - prompt 提醒：warning / error / default（对应消息发送格式）。
  *
@@ -32,7 +32,7 @@ export type ItemActionPreset = {
 };
 
 const INPUT_PRESETS: ItemActionPreset[] = [
-  { id: "contact", label: "新建联系人", kind: "create", taskTitle: "新建联系人", taskDescription: "按客户资料新建联系人，补全姓名、公司、联系方式。" },
+  { id: "contact", label: "新建客户", kind: "create", taskTitle: "新建客户", taskDescription: "按客户资料新建客户，补全公司信息、客户类型与来源、联系人。" },
   { id: "product-requirement", label: "新建产品需求", kind: "create", taskTitle: "新建产品需求", taskDescription: "整理产品规格、数量、认证与包装要求，形成产品需求。" },
   { id: "payment", label: "新建回款单", kind: "create", taskTitle: "新建回款单", taskDescription: "按合同/报价单登记回款金额、方式与到账日期。" },
   { id: "sample-order", label: "新建样品单", kind: "create", taskTitle: "新建样品单", taskDescription: "下发样品制作单，明确样品规格、数量与交期。" },

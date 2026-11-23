@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsInt,
   IsNotEmpty,
@@ -41,6 +42,10 @@ export class CreateTaskDto {
   @IsArray()
   @IsString({ each: true })
   labelIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  mandatory?: boolean;
 
   @IsOptional()
   @IsString()

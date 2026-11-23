@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ListChecks, Trash2 } from "lucide-react";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { LargeDialog } from "@/components/shadcn-dashboard/dialog/large-dialog";
 import type { StageDefaultItem, WorkspaceStageDefault } from "@/api/settings/use-workspace-defaults";
@@ -31,6 +33,7 @@ const ITEM_COLUMNS: PmsColumn[] = [
   { label: "Status", w: "w-32" },
   { label: "Priority", w: "w-32" },
   { label: "Position", w: "w-32" },
+  { label: "Mandatory", w: "w-24" },
 ];
 const ITEM_TITLE_W = "w-56 min-w-56";
 
@@ -112,6 +115,13 @@ export function StageDefaultItems({
               onChange={(position) => patch(kind, index, { assigneeRole: position })}
             />
           </PmsCell>
+          <PmsCell w="w-24">
+            <Checkbox
+              checked={item.mandatory === true}
+              onCheckedChange={(checked) => patch(kind, index, { mandatory: checked === true })}
+              aria-label={t("Mandatory")}
+            />
+          </PmsCell>
         </>
       }
       actions={
@@ -120,6 +130,8 @@ export function StageDefaultItems({
           variant="ghost"
           size="icon"
           aria-label={t("Remove")}
+          title={item.mandatory ? t("Mandatory item cannot be deleted") : t("Remove")}
+          disabled={item.mandatory === true}
           onClick={() => setItems(kind, (stage[kind] ?? []).filter((_, i) => i !== index))}
         >
           <Trash2 className="size-4" />
@@ -150,9 +162,9 @@ export function StageDefaultItems({
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>
             {t("Cancel")}
           </Button>
-          <Button type="button" onClick={save} disabled={saving}>
+          <ButtonSaveDemo onClick={save} disabled={saving}>
             {saving ? "…" : t("Save")}
-          </Button>
+          </ButtonSaveDemo>
         </>
       }
     >

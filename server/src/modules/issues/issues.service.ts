@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CreateIssueDto } from "./dto/create-issue.dto";
 import { UpdateIssueDto } from "./dto/update-issue.dto";
@@ -29,6 +29,7 @@ export class IssuesService {
         type: dto.type ?? "output",
         action: dto.action ?? "",
         assigneeId: dto.assigneeId ?? null,
+        mandatory: dto.mandatory ?? false,
         reporterId: reporterId ?? null,
         sprintId: dto.sprintId ?? null,
         number: dto.number,
@@ -64,7 +65,8 @@ export class IssuesService {
   }
 
   async remove(id: string) {
-    await this.ensureExists(id);
+    const issue = await this.ensureExists(id);
+    if (issue.mandatory) throw new BadRequestException("必做事项不允许删除");
     await this.prisma.issue.delete({ where: { id } });
   }
 

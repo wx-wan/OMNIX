@@ -473,7 +473,7 @@ export class McpService {
     let assignee: string | undefined =
       args.assignee != null ? String(args.assignee).trim() || undefined : undefined;
     if (!assignee && currentUserId) {
-      const u = await this.prisma.contact.findUnique({ where: { id: currentUserId } });
+      const u = await this.prisma.user.findUnique({ where: { id: currentUserId } });
       assignee = u?.name ?? undefined;
     }
 
@@ -797,17 +797,17 @@ export class McpService {
   private async searchContacts(args: Record<string, unknown>): Promise<{ type: "text"; text: string }> {
     const query = (args.query as string) ?? "";
     const limit = typeof args.limit === "number" ? args.limit : 5;
-    const rows = await this.prisma.contact.findMany({
+    const rows = await this.prisma.customer.findMany({
       where: {
-        isSystem: false,
+        archived: false,
         OR: [
-          { name: { contains: query } },
-          { email: { contains: query } },
-          { company: { contains: query } },
+          { name: { contains: query, mode: "insensitive" } },
+          { email: { contains: query, mode: "insensitive" } },
+          { customerNo: { contains: query, mode: "insensitive" } },
         ],
       },
       take: limit,
-      select: { id: true, name: true, email: true, company: true, country: true },
+      select: { id: true, name: true, email: true, customerNo: true, country: true },
     });
     return this.text(JSON.stringify(rows, null, 2));
   }
@@ -824,7 +824,7 @@ export class McpService {
             amount: true,
             assignee: true,
             source: true,
-            contactId: true,
+            customerId: true,
           },
         },
       },
@@ -860,20 +860,19 @@ export class McpService {
    */
   private async ensureAccioUser(): Promise<string> {
     const EMAIL = "accio@omnix.dev";
-    let u = await this.prisma.contact.findUnique({ where: { email: EMAIL } });
+    let u = await this.prisma.user.findUnique({ where: { email: EMAIL } });
     if (!u) {
-      u = await this.prisma.contact.create({
+      u = await this.prisma.user.create({
         data: {
           email: EMAIL,
           name: "Accio work",
-          type: "user",
           role: "user",
           isSystem: true,
           avatarUrl: McpService.ACCIO_AVATAR_URL || null,
         },
       });
     } else if (!u.isSystem || u.name !== "Accio work" || !u.avatarUrl) {
-      u = await this.prisma.contact.update({
+      u = await this.prisma.user.update({
         where: { id: u.id },
         data: {
           isSystem: true,

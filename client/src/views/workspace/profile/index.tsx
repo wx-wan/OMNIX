@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Eye } from "lucide-react";
 import {
   Card,
@@ -215,7 +216,7 @@ export default function ProfilePage() {
                 value={newPassword}
                 onChange={setNewPassword}
               />
-              <Button type="submit">{t("Save changes")}</Button>
+              <ButtonSaveDemo type="submit">{t("Save changes")}</ButtonSaveDemo>
             </form>
           </CardContent>
         </Card>
@@ -255,7 +256,7 @@ export default function ProfilePage() {
                   />
                 </Field>
               ))}
-              <Button type="submit">{t("Save links")}</Button>
+              <ButtonSaveDemo type="submit">{t("Save links")}</ButtonSaveDemo>
             </form>
           </CardContent>
         </Card>
@@ -345,7 +346,7 @@ export default function ProfilePage() {
               {t("Cancel")}
             </Button>
             <Button variant="destructive" onClick={() => setDeleteOpen(false)}>
-              {t("Delete account")}
+              {t("Delete")}
             </Button>
           </DialogFooter>
         </DialogContent>

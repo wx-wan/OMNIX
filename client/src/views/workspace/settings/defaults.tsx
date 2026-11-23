@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
@@ -99,9 +100,9 @@ export default function SettingsDefaults() {
                     >
                       <Plus className="size-4" /> {t("Add stage")}
                     </Button>
-                    <Button type="button" size="sm" onClick={save} disabled={saving}>
+                    <ButtonSaveDemo onClick={save} disabled={saving}>
                       {saving ? "…" : t("Save")}
-                    </Button>
+                    </ButtonSaveDemo>
                   </div>
                 </>
               }

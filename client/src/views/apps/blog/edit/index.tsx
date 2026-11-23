@@ -1,7 +1,9 @@
+import { useTranslation } from "react-i18next";
 import BreadcrumbComp from "src/layouts/full/shared/breadcrumb/BreadcrumbComp";
 import { BlogProvider } from "src/context/blog-context";
 import CategoryTags from "@/components/apps/blog/blogedit/category-tags";
 import GeneralDetail from "@/components/apps/blog/blogedit/general-detail";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "@/components/ui/button";
 import PostDate from "@/components/apps/blog/blogedit/post-date";
 import Media from "@/components/apps/blog/blogedit/medias";
@@ -15,6 +17,7 @@ const BCrumb = [
 ];
 
 const BlogEdit = () => {
+  const { t } = useTranslation();
   return (
     <BlogProvider>
       <StyleAwareWrapper
@@ -53,8 +56,8 @@ const BlogEdit = () => {
             defaultClassName="lg:col-span-8 col-span-12"
           >
             <div className="flex gap-3">
-              <Button className="sm:mb-0 mb-3 w-fit">Save changes</Button>
-              <Button variant={"destructive"}>Cancel</Button>
+              <ButtonSaveDemo className="sm:mb-0 mb-3 w-fit">{t("Save changes")}</ButtonSaveDemo>
+              <Button variant="outline">{t("Cancel")}</Button>
             </div>
           </StyleAwareWrapper>
         </StyleAwareWrapper>

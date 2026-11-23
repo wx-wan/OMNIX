@@ -1,9 +1,9 @@
 import { Module } from "@nestjs/common";
+import { PrismaModule } from "../../prisma/prisma.module";
 import { DashboardController } from "./dashboard.controller";
-import { ContactsModule } from "../contacts/contacts.module";
 
 @Module({
-  imports: [ContactsModule],
+  imports: [PrismaModule],
   controllers: [DashboardController],
 })
 export class DashboardModule {}

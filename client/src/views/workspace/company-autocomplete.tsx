@@ -5,7 +5,6 @@ import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import useSWR from "swr";
 import { getFetcher } from "@/api/global-fetcher";
-import type { Contact } from "@/api/contacts/use-contacts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Autocomplete,
@@ -16,7 +15,15 @@ import {
   AutocompleteStatus,
 } from "@/components/ui/autocomplete";
 
-export type CompanyPick = Pick<Contact, "id" | "name" | "website" | "country" | "source" | "landline">;
+export type CompanyPick = {
+  id: string;
+  name: string;
+  website: string | null;
+  country: string | null;
+  source: string | null;
+  landline?: string | null;
+  customerNo?: string;
+};
 
 const DEBOUNCE_MS = 300;
 const SPRING = { type: "spring", bounce: 0.15, duration: 0.3 } as const;
@@ -39,21 +46,26 @@ function SearchingDots() {
 /**
  * 公司名称输入：接 autocomplete-05 的异步联想样式，数据来自公司库（isCompany=true）。
  * 防抖查询；无匹配不显示下拉框；选中选择回填官网/国家/来源/座机；
- * 输入的新名称保留为文本，保存时由 submitContactForm 新建公司。
+ * 输入的新名称保留为文本，保存时由客户表单新建或复用客户。
  */
 export function CompanyAutocomplete({
   value,
   onChange,
   onPick,
   placeholder,
+  openOnFocus = true,
 }: {
   value: string;
   onChange: (name: string) => void;
   onPick?: (company: CompanyPick) => void;
   placeholder?: string;
+  /** 表单首次自动聚焦时可关闭，避免编辑弹窗刚打开就弹出联想。 */
+  openOnFocus?: boolean;
 }) {
   const { t } = useTranslation();
-  const [input, setInput] = useState(value);
+  // 输入框文本完全受控于外部 value（即表单的 name 字段），
+  // 避免非受控 defaultInputValue 与表单状态脱节导致“有值却无法保存”。
+  const input = value;
   const [debounced, setDebounced] = useState(value);
   // 下拉只在输入聚焦期间存在，失焦即收起；不再由每次输入触发 open。
   const [focused, setFocused] = useState(false);
@@ -77,9 +89,9 @@ export function CompanyAutocomplete({
 
   const keyword = debounced.trim();
   const key = keyword
-    ? `/api/contacts?isCompany=true&q=${encodeURIComponent(keyword)}&limit=20`
+    ? `/api/customers?q=${encodeURIComponent(keyword)}&pageSize=20`
     : null;
-  const { data, isLoading, isValidating } = useSWR<Contact[]>(key, getFetcher, {
+  const { data, isLoading, isValidating } = useSWR<{ items: CompanyPick[] } | undefined>(key, getFetcher, {
     dedupingInterval: 1000,
     // 新关键词查询期间保留上一次结果，避免闪成 0 家。
     keepPreviousData: true,
@@ -89,7 +101,7 @@ export function CompanyAutocomplete({
   const searching = Boolean(keyword) && (typing || isLoading || isValidating);
   // 下拉只做已返回数据的展示：查询期间沿用上一次结果；查完 0 家也保持显示，
   // 由状态行显示「0 companies found」，新名称在保存时新建公司。
-  const matches = keyword ? data ?? [] : [];
+  const matches = keyword ? (data?.items ?? []) : [];
   const visible = Boolean(input.trim());
 
   useEffect(() => {
@@ -98,13 +110,10 @@ export function CompanyAutocomplete({
 
   return (
     <Autocomplete
-      defaultInputValue={value}
+      inputValue={value}
       open={focused}
       onOpenChange={setFocused}
-      onInputValueChange={(next) => {
-        setInput(next);
-        onChange(next);
-      }}
+      onInputValueChange={(next) => onChange(next)}
       onValueChange={(id) => {
         if (!id) return;
         const picked = matches.find((company) => company.id === id);
@@ -122,8 +131,9 @@ export function CompanyAutocomplete({
           showClear
           onFocus={() => {
             cancelBlur();
-            setFocused(true);
+            if (openOnFocus) setFocused(true);
           }}
+          onClick={() => setFocused(true)}
           // 延迟收起，给 portal 里的选项点击留时间（点击会先触发 input 失焦）。
           onBlur={() => {
             cancelBlur();

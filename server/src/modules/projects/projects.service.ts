@@ -1,5 +1,4 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { ContactType } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { SettingsService } from "../settings/settings.service";
 import { CreateProjectDto } from "./dto/create-project.dto";
@@ -13,9 +12,12 @@ export class ProjectsService {
     private readonly settings: SettingsService
   ) {}
 
-  list(includeArchived = false) {
+  list(includeArchived = false, customerId?: string) {
     return this.prisma.project.findMany({
-      where: includeArchived ? undefined : { archived: false },
+      where: {
+        ...(includeArchived ? {} : { archived: false }),
+        ...(customerId ? { customerId } : {}),
+      },
       orderBy: { createdAt: "asc" },
     });
   }
@@ -33,8 +35,8 @@ export class ProjectsService {
   async create(dto: CreateProjectDto) {
     const defaults = await this.settings.getWorkspaceDefaults();
     const leadId = dto.leadId ?? null;
-    const users = await this.prisma.contact.findMany({
-      where: { type: ContactType.user, password: { not: null }, isSystem: false, archived: false },
+    const users = await this.prisma.user.findMany({
+      where: { password: { not: null }, isSystem: false, archived: false },
       select: { id: true, position: true },
       orderBy: { createdAt: "asc" },
     });
@@ -66,6 +68,7 @@ export class ProjectsService {
           action: item.action ?? defaults.defaultAction ?? "",
           assigneeId: assignee,
           sprintId: stage.key,
+          mandatory: item.mandatory === true,
           estimate: null,
           dueDate: null,
           projectId: dto.id,
@@ -86,6 +89,7 @@ export class ProjectsService {
         action: item.action ?? defaults.defaultAction ?? "",
         assigneeId: leadId,
         sprintId: stage.key,
+        mandatory: item.mandatory === true,
         projectId: dto.id,
       }))
     );
@@ -105,6 +109,7 @@ export class ProjectsService {
           progress: dto.progress ?? 0,
           archived: dto.archived ?? false,
           teamId: dto.teamId ?? null,
+          customerId: dto.customerId ?? null,
           stage: dto.stage ?? "requirement",
           no: dto.no ?? "",
           stageSchedule: dto.stageSchedule ?? undefined,
@@ -133,6 +138,7 @@ export class ProjectsService {
         ...(dto.progress !== undefined ? { progress: dto.progress } : {}),
         ...(dto.archived !== undefined ? { archived: dto.archived } : {}),
         ...(dto.teamId !== undefined ? { teamId: dto.teamId ?? null } : {}),
+        ...(dto.customerId !== undefined ? { customerId: dto.customerId ?? null } : {}),
         ...(dto.stage !== undefined ? { stage: dto.stage } : {}),
         ...(dto.no !== undefined ? { no: dto.no } : {}),
         ...(dto.stageSchedule !== undefined

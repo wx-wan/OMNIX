@@ -57,6 +57,11 @@ export class UpdateProjectDto {
   @IsString()
   teamId?: string | null;
 
+  /** 关联 / 解除关联客户；传 null 表示解除。 */
+  @IsOptional()
+  @IsString()
+  customerId?: string | null;
+
   @IsOptional()
   @IsString()
   stage?: string;

@@ -135,9 +135,9 @@ const SidebarContent: MenuItem[] = [
       },
       {
         id: uniqueId(),
-        name: "Contacts",
+        name: "Customers",
         icon: Contact,
-        url: "/apps/contacts",
+        url: "/apps/customers",
         isPro: true,
       },
       {
@@ -247,13 +247,6 @@ const SidebarContent: MenuItem[] = [
       },
       {
         id: uniqueId(),
-        icon: Users,
-        name: "Customers",
-        url: "/react-tables/user-datatable",
-        isPro: true,
-      },
-      {
-        id: uniqueId(),
         icon: Package,
         name: "Orders",
         url: "/react-tables/order-datatable",
@@ -263,13 +256,13 @@ const SidebarContent: MenuItem[] = [
   },
 ];
 
-/** 应用模块后续再盘点：按用户要求仅放开 Contacts 入口，其余 Apps 项继续隐藏。 */
+/** 应用模块后续再盘点：按用户要求仅放开 Customers 入口，其余 Apps 项继续隐藏。 */
 export default SidebarContent.map((section) =>
   section.heading === "Apps"
     ? {
         ...section,
         items: (section.items ?? [])
-          .filter((item) => item.name === "Contacts")
+          .filter((item) => item.name === "Customers")
           .map((item) => ({ ...item, isPro: false })),
       }
     : section,

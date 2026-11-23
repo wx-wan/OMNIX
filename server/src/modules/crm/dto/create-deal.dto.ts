@@ -1,9 +1,9 @@
 import { IsBoolean, IsOptional, IsString, IsNumber, IsEnum, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { Priority } from "@prisma/client";
-import { CreateContactDto } from "../../contacts/dto/create-contact.dto";
 import { CreateProductDto } from "../../products/dto/create-product.dto";
 import { DealLineDto } from "./deal-line.dto";
+import { DealCustomerDto } from "./deal-customer.dto";
 
 export class CreateDealDto {
   /** 可不传：默认由 往来单位名 · 产品名 派生。 */
@@ -44,7 +44,12 @@ export class CreateDealDto {
   @IsString()
   stageId?: string;
 
-  /** 直接关联已有往来单位 / 联系人（与下方内联新建二选一）。 */
+  /** 直接关联已有客户（Customer.id，与下方内联新建二选一）。 */
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
+  /** 兼容旧 MCP / 客户端字段：等价于 customerId。 */
   @IsOptional()
   @IsString()
   contactId?: string;
@@ -53,11 +58,11 @@ export class CreateDealDto {
   @IsString()
   productId?: string;
 
-  /** 内联新建往来单位 / 联系人并关联（默认 type=customer，落库 contacts 表）。 */
+  /** 内联新建客户并关联（落库 Customer 表）。字段名 contact 保留以兼容 MCP 契约。 */
   @IsOptional()
   @ValidateNested()
-  @Type(() => CreateContactDto)
-  contact?: CreateContactDto;
+  @Type(() => DealCustomerDto)
+  contact?: DealCustomerDto;
 
   /** 内联新建产品并关联（落库 products 表）。 */
   @IsOptional()

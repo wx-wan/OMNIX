@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CreateTaskDto } from "./dto/create-task.dto";
 import { UpdateTaskDto } from "./dto/update-task.dto";
@@ -40,6 +40,7 @@ export class TasksService {
         action: dto.action ?? "",
         labelIds: dto.labelIds ?? [],
         assigneeId: dto.assigneeId ?? null,
+        mandatory: dto.mandatory ?? false,
         // undefined → 到期 = 创建时间 + 预估工时；显式 null → 不赋值（待规划任务用）
         dueDate:
           dto.dueDate === undefined
@@ -133,7 +134,8 @@ export class TasksService {
   }
 
   async remove(id: string) {
-    await this.ensureExists(id);
+    const task = await this.ensureExists(id);
+    if (task.mandatory) throw new BadRequestException("必做事项不允许删除");
     await this.prisma.$transaction([
       this.prisma.setting.deleteMany({ where: { key: TasksService.contactKey(id) } }),
       this.prisma.task.delete({ where: { id } }),

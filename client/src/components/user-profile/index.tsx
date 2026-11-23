@@ -10,6 +10,8 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import ButtonSaveDemo from '@/components/shadcn-dashboard/button/button-10'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +23,7 @@ import { Link } from 'react-router'
 import avatar from "@/assets/images/profile/avtar.webp"
 
 const UserProfile = () => {
+  const { t } = useTranslation();
   const isLyra = useIsLyra()
   const [openModal, setOpenModal] = useState(false)
   const [modalType, setModalType] = useState<'personal' | 'address' | null>(
@@ -406,11 +409,9 @@ const UserProfile = () => {
           )}
 
           <DialogFooter className='flex gap-2 mt-4'>
-            <Button
-              className='rounded-md'
-              onClick={handleSave}>
-              Save Changes
-            </Button>
+            <ButtonSaveDemo onClick={handleSave}>
+              {t("Save Changes")}
+            </ButtonSaveDemo>
             <Button
               className='rounded-md bg-lighterror dark:bg-darkerror text-error hover:bg-error hover:text-white'
               onClick={() => setOpenModal(false)}>

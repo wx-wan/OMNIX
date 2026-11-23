@@ -14,6 +14,8 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
+import Button22 from "@/components/shadcn-dashboard/button/button-22";
+import { Button } from "@/components/ui/button";
 import {
   agoLabel,
   formatDate,
@@ -33,7 +35,7 @@ import {
 } from "./item-fields";
 import { cn } from "@/lib/utils";
 import { InlineEdit } from "@/components/shadcn-dashboard/input/inline-edit";
-import { ContactInfoFields } from "./contact-info-fields";
+import { CustomerProfileForm } from "./customer-profile-form";
 import { PropertyRow, PropertiesPanel } from "./item-properties";
 
 type Item = WsTask | WsIssue;
@@ -146,24 +148,26 @@ export default function ItemDetailPage() {
           />
         </div>
         <div className="flex items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="destructive"
+            size="sm"
             onClick={() => setConfirmOpen(true)}
-            title={t("Delete")}
+            title={item.mandatory ? t("Mandatory item cannot be deleted") : t("Delete")}
             aria-label={t("Delete")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-destructive/30 bg-destructive/10 px-2.5 text-sm font-medium text-destructive hover:bg-destructive/20"
+            disabled={item.mandatory === true}
           >
             <Trash2 className="size-3.5" />
             {t("Delete")}
-          </button>
+          </Button>
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-4">
-          {item.action === "contact" ? (
+          {item.action === "contact" || item.action === "customer" ? (
             <section className="rounded-xl border border-border bg-card p-5">
-              <ContactInfoFields taskId={item.id} />
+              <CustomerProfileForm taskId={item.id} />
             </section>
           ) : null}
           <section className="rounded-xl border border-border bg-card">
@@ -236,9 +240,7 @@ export default function ItemDetailPage() {
               <button type="button" onClick={() => setConfirmOpen(false)} className="h-9 rounded-lg border px-3 text-sm">
                 {t("Cancel")}
               </button>
-              <button type="button" onClick={() => void onDelete()} className="h-9 rounded-lg bg-destructive px-3 text-sm text-destructive-foreground">
-                {t("Delete")}
-              </button>
+              <Button22 onClick={() => void onDelete()} />
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -37,6 +38,10 @@ export class CreateIssueDto {
   @IsOptional()
   @IsString()
   severity?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  mandatory?: boolean;
 
   @IsOptional()
   @IsString()

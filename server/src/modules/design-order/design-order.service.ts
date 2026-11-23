@@ -51,7 +51,7 @@ export class DesignOrderService {
 
     // 负责人继承商机负责人；若指向的 Contact 不存在则置空，避免外键约束失败
     const responsibleId = deal.assignee
-      ? ((await this.prisma.contact.findUnique({ where: { id: deal.assignee } }))?.id ?? null)
+      ? ((await this.prisma.user.findUnique({ where: { id: deal.assignee } }))?.id ?? null)
       : null;
 
     const created = await this.prisma.designOrder.create({

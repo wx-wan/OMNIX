@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
+import { canManageRbac, useMyAccess } from "@/api/rbac/use-rbac";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -22,11 +23,18 @@ const TABS = [
   { label: "Integrations", to: "/settings/integrations" },
   { label: "API Keys", to: "/settings/api-keys" },
   { label: "Preferences", to: "/settings/defaults" },
+  { label: "Contacts", to: "/settings/contacts" },
+  { label: "Permissions", to: "/settings/permissions" },
   { label: "Layout", to: "/settings/layout" },
 ];
 
 export function SettingsLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
+  const { data: access } = useMyAccess();
+  const isManager = canManageRbac(access);
+  const tabs = TABS.filter((tab) =>
+    tab.label !== "Permissions" && tab.label !== "Contacts" ? true : isManager,
+  );
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-xl bg-background p-6">
       <div className="flex flex-1 flex-col gap-4">
@@ -36,7 +44,7 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="flex min-w-0 flex-1 gap-6">
           <nav className="flex w-48 shrink-0 flex-col gap-1">
-            {TABS.map((tab) => (
+            {tabs.map((tab) => (
               <NavLink
                 key={tab.to}
                 to={tab.to}

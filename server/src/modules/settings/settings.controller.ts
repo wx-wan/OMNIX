@@ -51,8 +51,8 @@ export class SettingsController {
         zh: string;
         description?: string;
         days: number | null;
-        defaultTasks?: { title: string; description?: string; type?: string; action?: string }[];
-        defaultIssues?: { title: string; description?: string; type?: string; action?: string }[];
+        defaultTasks?: { title: string; description?: string; type?: string; action?: string; mandatory?: boolean }[];
+        defaultIssues?: { title: string; description?: string; type?: string; action?: string; mandatory?: boolean }[];
       }[];
     }
   ) {

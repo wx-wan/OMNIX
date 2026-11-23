@@ -62,6 +62,11 @@ export class CreateProjectDto {
   @IsString()
   teamId?: string | null;
 
+  /** 项目所属客户 id；可为空（尚未关联客户）。 */
+  @IsOptional()
+  @IsString()
+  customerId?: string | null;
+
   @IsOptional()
   @IsString()
   stage?: string; // requirement | quotation | sample | order | expense | purchase | production | logistics | after_sales

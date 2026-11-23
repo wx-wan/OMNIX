@@ -1,5 +1,7 @@
 
 import { useState, useContext, useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { TicketContext } from "@/context/ticket-context/index";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +33,7 @@ const agents = [
 ];
 
 const CreateTicketForm = () => {
+  const { t } = useTranslation();
   const { tickets, addTicket } = useContext(TicketContext);
   const [ticketId, setTicketId] = useState<number | undefined>(undefined);
   const [ticketDate, setTicketDate] = useState<string>(
@@ -163,9 +166,9 @@ const CreateTicketForm = () => {
               </DropdownMenu>
             </div>
             <div className="flex gap-3 ">
-              <Button onClick={handleSubmit} >
-                Save
-              </Button>
+              <ButtonSaveDemo onClick={handleSubmit}>
+                {t("Save")}
+              </ButtonSaveDemo>
               <Button
                 variant={"destructive"}
                 className="rounded-md"

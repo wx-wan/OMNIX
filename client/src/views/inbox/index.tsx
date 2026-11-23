@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   Archive,
@@ -19,7 +20,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { InboxData } from "src/api/inbox/inbox-data";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  useNotifications,
+} from "@/api/notifications/use-notifications";
 import {
   InboxNotification,
   InboxViewOptions,
@@ -117,13 +122,36 @@ function OptionRow({
 
 export default function Inbox() {
   const { t } = useTranslation();
-  const [items, setItems] = useState<InboxNotification[]>(InboxData);
+  const navigate = useNavigate();
+  const { data: notifications, mutate: mutateNotifications } = useNotifications();
+  const [items, setItems] = useState<InboxNotification[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<InboxViewOptions>(DEFAULT_VIEW);
   const [showFilters, setShowFilters] = useState(false);
+
+  useEffect(() => {
+    const avatar = "/images/profile/user-1.png";
+    setItems((notifications ?? []).map((n) => ({
+      id: n.id,
+      actorName: "System",
+      avatar,
+      type: n.type.includes("warning") ? "Mention" : "Activity",
+      message: `${n.title} — ${n.body}`,
+      time: new Date(n.createdAt).toLocaleDateString(),
+      unread: !n.readAt,
+      detail: {
+        issueNumber: n.entityId ?? "",
+        title: n.title,
+        description: n.body,
+        activityActor: "System",
+        activityAvatar: avatar,
+        activityTime: new Date(n.createdAt).toLocaleString(),
+      },
+    })));
+  }, [notifications]);
 
   const unreadCount = useMemo(
     () => items.filter((n) => n.unread).length,
@@ -179,13 +207,20 @@ export default function Inbox() {
 
   const selectNotification = (id: string) => {
     setSelectedId(id);
-    setItems((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
-    );
+    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, unread: false } : n)));
+    const source = notifications?.find((n) => n.id === id);
+    if (source && !source.readAt) {
+      void markNotificationRead(id).then(() => mutateNotifications());
+    }
+    if ((source?.entityType === "contact" || source?.entityType === "customer") && source.entityId) {
+      navigate(`/apps/customers/${source.entityId}`);
+    }
   };
 
-  const markAllRead = () =>
+  const markAllRead = () => {
     setItems((prev) => prev.map((n) => ({ ...n, unread: false })));
+    void markAllNotificationsRead().then(() => mutateNotifications());
+  };
 
   const setViewOption = <K extends keyof InboxViewOptions>(
     key: K,

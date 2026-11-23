@@ -1,6 +1,7 @@
 
 
 import { useContext, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +11,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "@/components/ui/button";
 import { Check } from "lucide-react";
 import { NotesContext } from "@/context/notes-context/index";
@@ -25,6 +27,7 @@ interface Props {
 }
 
 const AddNotes = ({ colors }: Props) => {
+  const { t } = useTranslation();
   const { addNote } = useContext(NotesContext);
 
   const [openNoteModal, setOpenNoteModal] = useState(false);
@@ -81,9 +84,9 @@ const AddNotes = ({ colors }: Props) => {
         </div>
 
         <DialogFooter className="pt-4">
-          <Button disabled={!title} onClick={handleSave} >
-            Save
-          </Button>
+          <ButtonSaveDemo disabled={!title} onClick={handleSave}>
+            {t("Save")}
+          </ButtonSaveDemo>
           <Button
             variant="destructive"
 

@@ -9,7 +9,9 @@ import {
   getPaginationRowModel,
   createColumnHelper,
 } from "@tanstack/react-table";
+import { useTranslation } from "react-i18next";
 import { Pen, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import Button22 from "@/components/shadcn-dashboard/button/button-22";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -43,6 +45,7 @@ import { useNavigate } from "react-router";
 import PlaceholdersInput from "src/components/animated-components/animatedinput-placeholder";
 
 const ManageBlogTable = () => {
+  const { t } = useTranslation();
   const { posts } = useContext(BlogContext);
   const [tableData, setTableData] = useState<BlogPostType[]>([]);
   const [globalFilter, setGlobalFilter] = useState("");
@@ -221,15 +224,17 @@ const ManageBlogTable = () => {
               <Tooltip>
                 <TooltipTrigger>
                   <Button
-                    size={"sm"}
+                    size="icon-sm"
                     onClick={handleRowDelete}
-                    variant={"outline"}
-                    className={"h-8! w-8! rounded-md! text-destructive! bg-background hover:bg-destructive/5"}
+                    variant="outline"
+                    aria-label={t("Delete")}
+                    title={t("Delete")}
+                    className="text-destructive"
                   >
                     <Trash2 size={18} />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Delete Blog</TooltipContent>
+                <TooltipContent>{t("Delete")}</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           </div>
@@ -514,25 +519,20 @@ const ManageBlogTable = () => {
           <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
-                <DialogTitle>Confirm Deletion</DialogTitle>
+                <DialogTitle>{t("Confirm Deletion")}</DialogTitle>
               </DialogHeader>
               <div className="text-center">
                 <p className="mb-5 text-lg font-normal text-muted-foreground">
-                  Are you sure you want to delete the selected posts?
+                  {t("Are you sure you want to delete the selected posts?")}
                 </p>
               </div>
               <DialogFooter className="flex justify-center gap-4">
+                <Button22 onClick={handleDelete} />
                 <Button
-                  onClick={handleDelete}
-                  className={"bg-primary/5 text-primary hover:bg-primary/30 "}
-                >
-                  Yes, Delete
-                </Button>
-                <Button
-                  variant="destructive"
+                  variant="outline"
                   onClick={() => setShowConfirm(false)}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </Button>
               </DialogFooter>
             </DialogContent>

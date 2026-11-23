@@ -7,7 +7,6 @@ import { PanelLeft } from 'lucide-react';
 import { Separator } from "src/components/ui/separator";
 
 import { cn } from "src/lib/utils";
-import FullLogo from "../../shared/logo/FullLogo";
 import Search from "./Search";
 
 import Profile from "./Profile";
@@ -31,10 +30,6 @@ const Header = () => {
         <nav>
           <div className="mx-auto flex flex-wrap items-center justify-between p-2">
             <div className="flex gap-2 items-center">
-              <div className={isHorizontal ? "block" : "block lg:hidden"}>
-                <FullLogo />
-              </div>
-
               {!isHorizontal && (
               <Button
                 variant="ghost"
