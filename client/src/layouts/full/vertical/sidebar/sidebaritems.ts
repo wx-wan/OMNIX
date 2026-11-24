@@ -141,6 +141,13 @@ const SidebarContent: MenuItem[] = [
         isPro: true,
       },
       {
+        id: uniqueId(),
+        name: "Products",
+        icon: Package,
+        url: "/apps/products",
+        isPro: true,
+      },
+      {
         name: "Requirements",
         id: uniqueId(),
         icon: Receipt,
@@ -256,13 +263,13 @@ const SidebarContent: MenuItem[] = [
   },
 ];
 
-/** 应用模块后续再盘点：按用户要求仅放开 Customers 入口，其余 Apps 项继续隐藏。 */
+/** 应用模块逐期开放：一期 Customers、二期 Products，其余 Apps 项继续隐藏。 */
 export default SidebarContent.map((section) =>
   section.heading === "Apps"
     ? {
         ...section,
         items: (section.items ?? [])
-          .filter((item) => item.name === "Customers")
+          .filter((item) => item.name === "Customers" || item.name === "Products")
           .map((item) => ({ ...item, isPro: false })),
       }
     : section,

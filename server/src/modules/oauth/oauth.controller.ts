@@ -156,7 +156,7 @@ export class OauthController {
     const html = page(
       "确认授权",
       `<h1>授权 ${APP_NAME} 给 MCP 客户端</h1>
-       <p class="sub">该客户端将能以你的身份调用 ${APP_NAME} 的 MCP 工具（新建/查询商机等）。</p>
+       <p class="sub">该客户端将能以你的身份调用 ${APP_NAME} 的 MCP 工具（新建/查询项目等）。</p>
        <div class="scope">授权范围：<code>${q.scope || "mcp"}</code></div>
        <form method="POST" action="/oauth/authorize/consent">
          <input type="hidden" name="params" value="${params}"/>

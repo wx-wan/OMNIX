@@ -3,7 +3,10 @@ export const BUSINESS_ROLES = [
   "business", "operations", "design", "purchase", "engineering", "quality",
 ] as const;
 
-/** 客户模块权限码（2026-11-22 统一到 customers 模块，历史码保留兼容既有角色数据）。 */
+/**
+ * 全系统权限码白名单（客户 / 成员 / 产品 / 项目产品）。
+ * 新增权限码必须同步此数组，否则 rbac.service.setRolePermissions 会拒写。
+ */
 export const CONTACT_PERMISSION_CODES = [
   "contacts.view",
   "contacts.create",
@@ -30,10 +33,25 @@ export const CONTACT_PERMISSION_CODES = [
   "users.archive",
   "users.restore",
   "users.audit",
+  // 产品主档 / 项目产品（2026-11-23 产品模块 V1.0）
+  "products.view",
+  "products.create",
+  "products.edit",
+  "products.archive",
+  "products.delete",
+  "products.image.manage",
+  "products.spec.manage",
+  "products.process.manage",
+  "products.package.manage",
+  "products.attachment.manage",
+  "products.category.manage",
+  "project_products.view",
+  "project_products.manage",
 ] as const;
 
 export const VIEWER_PERMISSION_CODES: string[] = [
   "contacts.view", "contacts.pool.view", "contacts.activity.view", "users.view",
+  "products.view", "project_products.view",
 ];
 
 export type DataScope = "own" | "own_public" | "all";

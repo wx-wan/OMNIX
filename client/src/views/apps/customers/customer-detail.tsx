@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import {
   Award,
   CalendarClock,
-  CheckCircle2,
   ExternalLink,
   Hand,
   MoreHorizontal,
@@ -145,12 +144,6 @@ export function CustomerDetail({
           {customer.contacts?.length ? (
             <ContactInfoTabs contacts={contacts} mode="readonly" />
           ) : <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">{t("No contacts")}</p>}
-        </div>
-      </section>
-      <section>
-        <h4 className="flex items-center gap-2 text-base font-semibold"><CheckCircle2 className="h-4 w-4" />{t("Bound projects", { n: customer.deals?.length ?? 0 })}</h4>
-        <div className="mt-3 divide-y rounded-xl border">
-          {customer.deals?.length ? customer.deals.map((deal) => <div key={deal.id} className="px-4 py-3 text-sm">{deal.title}</div>) : <p className="px-4 py-3 text-sm text-muted-foreground">{t("No bound projects")}</p>}
         </div>
       </section>
     </div>

@@ -7,7 +7,6 @@ export type CustomerSettings = {
     recycleDays: number;
     warningDays: number;
     autoRecycleEnabled: boolean;
-    protectDeal: boolean;
     protectSample: boolean;
     protectOrder: boolean;
     privateLimit: number | null;
@@ -20,7 +19,6 @@ export type CustomerSettingPatch = {
   recycleDays?: number | null;
   warningDays?: number | null;
   autoRecycleEnabled?: boolean;
-  protectDeal?: boolean;
   protectSample?: boolean;
   protectOrder?: boolean;
   privateLimit?: number | null;

@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsInt } from "class-validator";
+import { IsBoolean, IsOptional, IsString, IsInt } from "class-validator";
 
 export class CreateCategoryDto {
   @IsString()
@@ -6,11 +6,15 @@ export class CreateCategoryDto {
 
   @IsOptional()
   @IsString()
-  parentId?: string;
+  parentId?: string | null;
 
   @IsOptional()
   @IsInt()
   position?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 
   @IsOptional()
   // 参数化规格模板：[{ key, label, type, unit?, options?, required? }]
@@ -24,11 +28,15 @@ export class UpdateCategoryDto {
 
   @IsOptional()
   @IsString()
-  parentId?: string;
+  parentId?: string | null;
 
   @IsOptional()
   @IsInt()
   position?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 
   @IsOptional()
   specTemplate?: unknown;

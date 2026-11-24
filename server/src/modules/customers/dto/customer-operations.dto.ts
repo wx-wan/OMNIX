@@ -50,7 +50,6 @@ export class CustomerSettingDto {
 
   @IsOptional()
   @IsBoolean()
-  protectDeal?: boolean;
 
   @IsOptional()
   @IsBoolean()

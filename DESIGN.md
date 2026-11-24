@@ -237,6 +237,8 @@ Omnix 是线上参考 demo 的 1:1 复刻，不是一次视觉再创作。视觉
 
 基于 Base UI：`MenuGroupLabel` 必须包在 `MenuGroup` 内，否则运行时抛 `MenuGroupContext is missing`；`PopoverTrigger` 用 `render={<Button/>}` 复用同一个 button，避免嵌套 button 的 hydration 错误。二次确认统一 `ConfirmDialog`，禁止原生 `confirm()`。
 
+**The Centered-Dialog-Only Rule（2026-11-24 用户决策）。** 全系统禁止用侧边 Sheet / Drawer 承载新建、编辑、详情、确认或其它模态内容；模态一律使用 `components/ui/dialog.tsx` 的居中 `DialogContent`。大表单弹窗统一几何：`flex! h-[min(88dvh,860px)]! w-[min(1180px,calc(100vw-2rem))]! max-w-none! flex-col gap-0 overflow-hidden p-0 sm:max-w-none!`。**必须用 Tailwind v4 的 `!` 重要修饰符**：`style-variants.css` 的 `.style-vega|.style-nova .cn-dialog-content` 带 `display:grid` 与 `@media(max-width)` 的 `max-width:var(--container-sm/md)`，选择器权重高于普通工具类；只用 `max-w-none` 会被压回 448px 且仍显示 grid；头部 `shrink-0 border-b px-6 py-4`，主体 `min-h-0 flex-1 overflow-y-auto px-6 py-5`，底部 `shrink-0 border-t bg-muted/50 px-6 py-4`。内容直接铺满容器，禁止再套一层带边框圆角的卡片（「窗中窗」）。产品新建/编辑表单已按此改为居中大弹窗；存量 `Sheet` 用例（含头像面板）列为技术债，触达页面时一并迁移，**新增与重构页面不得再引入侧弹**。
+
 ### Navigation
 
 **取证源**（2026-11-14 抓取，1280px 视口）：`pms-audit/dom/02-projects.html` 渲染后 DOM、`pms-audit/raw/assets/chunks/0q3nawgi9mjby.css` 线上 CSS 变量、`pms-audit/screenshots/30-nav-home.png` / `30-nav-workspace.png`、`pms-audit/dom/30-nav-*.raw.txt`。线上是 **rail + panel 两级侧栏**，不是单级菜单树。
@@ -280,6 +282,7 @@ Omnix 是线上参考 demo 的 1:1 复刻，不是一次视觉再创作。视觉
 - **Don't** 绕过付费墙或伪造身份；Copy Prompt / Show Code 的 Premium 拦截不尝试突破。
 - **Don't** 用文字复述布局已表达的信息，不渲染次要状态标签，不写复述 Label 的 helper text。
 - **Don't** 使用原生 `confirm()`、红色必填星号、原生 `input[type=date]`，或把 `MenuGroupLabel` 放在 `MenuGroup` 外。
+- **Don't** 用 `Sheet` / Drawer 做侧弹表单、详情或任何模态；新增与重构一律居中 `Dialog`（见 Centered-Dialog-Only Rule）。
 - **Don't** 套用通用技能建议（紫色 / Fira / Portfolio Grid）或另一项目的 antd / #1677ff 约定。
 
 ## 认证 / 登录注册（2026-11-15）

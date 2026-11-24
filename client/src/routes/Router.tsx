@@ -45,6 +45,9 @@ const ImageAI = Loadable(lazy(() => import('../views/apps/image-ai')));
 const CalendarApp = Loadable(lazy(() => import('../views/apps/calendar')));
 const CustomersApp = Loadable(lazy(() => import('../views/apps/customers')));
 const CustomerDetailApp = Loadable(lazy(() => import('../views/apps/customers/detail')));
+// 二期：产品需求梳理 → 产品库（项目任务产物汇总）
+const ProductsApp = Loadable(lazy(() => import('../views/apps/products')));
+const ProductDetailApp = Loadable(lazy(() => import('../views/apps/products/detail')));
 // 官网 kanban-application-02 看板
 const KanbanApp = Loadable(lazy(() => import('../views/apps/kanban')));
 
@@ -183,6 +186,8 @@ const Router = [
           { path: '/apps/contacts', element: <Navigate to="/apps/customers" replace /> },
           { path: '/apps/customers', element: <CustomersApp /> },
           { path: '/apps/customers/:id', element: <CustomerDetailApp /> },
+          { path: '/apps/products', element: <ProductsApp /> },
+          { path: '/apps/products/:id', element: <ProductDetailApp /> },
         ],
       },
 

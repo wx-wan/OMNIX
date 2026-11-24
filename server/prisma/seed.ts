@@ -1,69 +1,11 @@
-import { PrismaClient, Priority } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const prisma = new PrismaClient();
 
-const stages = [
-  { key: "lead", title: "线索到达", accent: "bg-slate-400" },
-  { key: "qualify", title: "需求确认", accent: "bg-sky-500" },
-  { key: "quote", title: "报价阶段", accent: "bg-violet-500" },
-  { key: "sample", title: "样品流程", accent: "bg-cyan-500" },
-  { key: "order", title: "正式订单", accent: "bg-blue-500" },
-  { key: "pay", title: "订单支付", accent: "bg-emerald-500" },
-  { key: "produce", title: "生产阶段", accent: "bg-amber-500" },
-  { key: "ship", title: "物流运输", accent: "bg-teal-500" },
-  { key: "finalpay", title: "尾款支付", accent: "bg-lime-500" },
-  { key: "receive", title: "客户收货", accent: "bg-pink-500" },
-  { key: "aftersale", title: "售后服务", accent: "bg-rose-500" },
-];
-
-type SeedDeal = {
-  stageKey: string;
-  title: string;
-  description?: string;
-  tag?: string;
-  priority?: Priority;
-  amount?: number;
-  assignee?: string;
-  meta?: string;
-};
-
-const deals: SeedDeal[] = [
-  { stageKey: "lead", title: "星辰科技", description: "官网表单留资，咨询智能硬件方案", tag: "新签", priority: Priority.medium, assignee: "林", meta: "10-28" },
-  { stageKey: "lead", title: "海蓝贸易", description: "展会扫码，进口零食渠道", assignee: "陈", meta: "10-29" },
-  { stageKey: "lead", title: "优品家居", description: "广告投放点击，定制家具需求", assignee: "王", meta: "10-30" },
-  { stageKey: "qualify", title: "远大建筑", description: "智慧工地平台，已约产品演示", tag: "新签", priority: Priority.high, assignee: "林", meta: "11-02" },
-  { stageKey: "qualify", title: "味之源", description: "餐饮 SaaS，需求梳理中", tag: "续约", assignee: "李", meta: "11-01" },
-  { stageKey: "quote", title: "锦程物流", description: "TMS 系统报价，待客户确认", amount: 86000, priority: Priority.medium, assignee: "陈", meta: "11-03" },
-  { stageKey: "quote", title: "蓝海医疗", description: "设备采购，报价待内部审批", amount: 240000, priority: Priority.high, assignee: "王", meta: "11-05" },
-  { stageKey: "sample", title: "美尚服饰", description: "定制工服样品寄送中", amount: 12000, assignee: "林", meta: "11-04" },
-  { stageKey: "sample", title: "恒达五金", description: "样品已签收，待反馈", amount: 8500, assignee: "陈", meta: "10-31" },
-  { stageKey: "order", title: "天工制造", description: "PO 已下，合同签署中", amount: 156000, priority: Priority.medium, assignee: "王", meta: "11-06" },
-  { stageKey: "order", title: "云图传媒", description: "年度框架订单", amount: 320000, assignee: "李", meta: "11-07" },
-  { stageKey: "pay", title: "盛世地产", description: "首付款已收", amount: 60000, assignee: "陈", meta: "11-08" },
-  { stageKey: "produce", title: "宏图电子", description: "设备生产中，预计 11-20 完工", amount: 210000, priority: Priority.high, assignee: "王", meta: "11-20" },
-  { stageKey: "produce", title: "佳和食品", description: "包材生产中", amount: 45000, assignee: "林", meta: "11-12" },
-  { stageKey: "ship", title: "德信机械", description: "已发货，在途运输", amount: 98000, assignee: "陈", meta: "11-09" },
-  { stageKey: "ship", title: "晨光文具", description: "国内快递，预计 2 天达", amount: 23000, assignee: "李", meta: "11-10" },
-  { stageKey: "finalpay", title: "金辉建材", description: "尾款待付", amount: 40000, priority: Priority.medium, assignee: "王", meta: "11-15" },
-  { stageKey: "receive", title: "瑞丰农业", description: "已签收，验收中", amount: 67000, assignee: "陈", meta: "11-11" },
-  { stageKey: "aftersale", title: "百盛零售", description: "季度巡检 + 续费提醒", assignee: "李", meta: "11-30" },
-  { stageKey: "aftersale", title: "同创科技", description: "培训交付完成", assignee: "王", meta: "11-13" },
-];
-
 async function main() {
-  for (let i = 0; i < stages.length; i++) {
-    const s = stages[i];
-    await prisma.stage.upsert({
-      where: { key: s.key },
-      update: { title: s.title, accent: s.accent, position: i },
-      create: { key: s.key, title: s.title, accent: s.accent, position: i },
-    });
-  }
-  console.log(`✓ seeded ${stages.length} stages`);
-
   // 超级管理员账号（唯一、不可变更、不可被其他成员选择），写入独立 User 表。
   // 角色值 super_admin 不接受任何接口修改，仅此处 seed 赋值；重跑 seed 会同步密码并保证角色锁定。
   const adminEmail = "admin@omnix.dev";
@@ -189,11 +131,46 @@ async function main() {
       recycleDays: 30,
       warningDays: 7,
       autoRecycleEnabled: true,
-      protectDeal: true,
       protectSample: true,
       protectOrder: true,
     },
   });
+
+  // 初始产品分类树（用户 2026-11-23 批准；后端字典数据，前端不得硬编码）。
+  // 幂等且只补缺：管理员后续改名 / 移动 / 停用不会被 seed 覆盖。
+  const categorySeed: { id: string; name: string; parentId: string | null; position: number }[] = [
+    { id: "cat-toys", name: "玩具产品", parentId: null, position: 0 },
+    { id: "cat-pets", name: "宠物产品", parentId: null, position: 1 },
+    { id: "cat-injection", name: "注塑产品", parentId: null, position: 2 },
+    { id: "cat-silicone", name: "硅胶产品", parentId: null, position: 3 },
+    { id: "cat-other", name: "其他产品", parentId: null, position: 4 },
+    { id: "cat-toys-vinyl-figure", name: "搪胶公仔", parentId: "cat-toys", position: 0 },
+    { id: "cat-toys-bath", name: "浴缸玩具", parentId: "cat-toys", position: 1 },
+    { id: "cat-toys-duck", name: "主题鸭", parentId: "cat-toys", position: 2 },
+    { id: "cat-toys-designer", name: "设计师玩具", parentId: "cat-toys", position: 3 },
+    { id: "cat-toys-interactive", name: "互动玩具", parentId: "cat-toys", position: 4 },
+    { id: "cat-pets-toy", name: "宠物玩具", parentId: "cat-pets", position: 0 },
+    { id: "cat-pets-sound", name: "发声玩具", parentId: "cat-pets", position: 1 },
+    { id: "cat-pets-puzzle", name: "益智玩具", parentId: "cat-pets", position: 2 },
+    { id: "cat-pets-accessory", name: "宠物配件", parentId: "cat-pets", position: 3 },
+    { id: "cat-pets-supplies", name: "宠物用品", parentId: "cat-pets", position: 4 },
+    { id: "cat-injection-structure", name: "塑料结构件", parentId: "cat-injection", position: 0 },
+    { id: "cat-injection-part", name: "塑料配件", parentId: "cat-injection", position: 1 },
+    { id: "cat-injection-functional", name: "功能组件", parentId: "cat-injection", position: 2 },
+    { id: "cat-injection-custom", name: "定制塑料制品", parentId: "cat-injection", position: 3 },
+    { id: "cat-silicone-toy", name: "硅胶玩具", parentId: "cat-silicone", position: 0 },
+    { id: "cat-silicone-part", name: "硅胶配件", parentId: "cat-silicone", position: 1 },
+    { id: "cat-silicone-daily", name: "硅胶日用品", parentId: "cat-silicone", position: 2 },
+    { id: "cat-other-unclassified", name: "待分类", parentId: "cat-other", position: 0 },
+  ];
+  for (const c of categorySeed) {
+    await prisma.productCategory.upsert({
+      where: { id: c.id },
+      update: {},
+      create: { ...c, active: true },
+    });
+  }
+  console.log(`✓ ensured ${categorySeed.length} product categories (idempotent)`);
 
   // 演示用产品：清掉历史 description 为空的脏数据后，仅在无产品时写入
   await prisma.product.deleteMany({ where: { description: null } });
@@ -211,67 +188,6 @@ async function main() {
   } else {
     console.log("✓ products already exist, skip");
   }
-
-  const existing = await prisma.deal.count();
-  const byKey = await prisma.stage.findMany();
-  const keyToId = Object.fromEntries(byKey.map((s) => [s.key, s.id]));
-  if (existing === 0) {
-    let pos = 0;
-    let lastStage = "";
-    for (const d of deals) {
-      if (d.stageKey !== lastStage) {
-        pos = 0;
-        lastStage = d.stageKey;
-      }
-      await prisma.deal.create({
-        data: {
-          title: d.title,
-          description: d.description,
-          tag: d.tag,
-          priority: d.priority ?? Priority.medium,
-          amount: d.amount,
-          assignee: d.assignee,
-          meta: d.meta,
-          stageId: keyToId[d.stageKey],
-          position: pos++,
-        },
-      });
-    }
-    console.log(`✓ seeded ${deals.length} deals`);
-  } else {
-    console.log("✓ deals already exist, skip");
-  }
-
-  // 阶段停留日志回填：仅为「还没有任何阶段日志」的商机（种子演示商机）重建停留路径。
-  // 已存在日志的商机（用户新建的）保留其真实停留时间，避免被随机时长覆盖。
-  const dealsForLog = await prisma.deal.findMany({
-    where: { stageLogs: { none: {} } },
-    select: { id: true, stageId: true },
-  });
-  const stageList = [...byKey].sort((a, b) => a.position - b.position);
-  const stageIndex = Object.fromEntries(stageList.map((s, i) => [s.id, i]));
-  for (const d of dealsForLog) {
-    const k = stageIndex[d.stageId] ?? 0;
-    // 先清空旧日志，再按 阶段0..k 顺序写入（前序阶段闭合、当前阶段进行中）
-    await prisma.dealStageLog.deleteMany({ where: { dealId: d.id } });
-    let cursor = Date.now();
-    for (let j = 0; j <= k; j++) {
-      const span = (Math.floor(Math.random() * 10) + 1) * 86400000;
-      const st = stageList[j];
-      await prisma.dealStageLog.create({
-        data: {
-          dealId: d.id,
-          stageId: st.id,
-          stageKey: st.key,
-          stageTitle: st.title,
-          enteredAt: new Date(cursor - span),
-          leftAt: j < k ? new Date(cursor) : null,
-        },
-      });
-      cursor -= span;
-    }
-  }
-  console.log(`✓ seeded stage logs for ${dealsForLog.length} deals`);
 
   // 报价单默认模板（列表第一条），幂等：同名已存在则跳过
   const existingTpl = await prisma.quotationTemplate.findFirst({ where: { name: "默认模板" } });

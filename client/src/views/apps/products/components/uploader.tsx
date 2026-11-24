@@ -1,0 +1,84 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { UploadCloud } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export type UploadedFile = {
+  id?: string;
+  url: string;
+  thumbnailUrl?: string;
+  filename?: string;
+  name?: string;
+};
+
+/**
+ * 复用现有 POST /api/upload（字段名 file，单文件 20MB，图片/PDF）。
+ * 不新增 npm 依赖；批量上传由调用方决定写入图片表还是附件表。
+ */
+export function ProductUploader({
+  accept = "image/*",
+  multiple = true,
+  onUploaded,
+  className,
+}: {
+  accept?: string;
+  multiple?: boolean;
+  onUploaded: (files: UploadedFile[]) => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const upload = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setUploading(true);
+    try {
+      const out: UploadedFile[] = [];
+      for (const file of Array.from(list)) {
+        const form = new FormData();
+        form.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: form });
+        if (!res.ok) throw new Error("Upload failed");
+        const json = (await res.json()) as {
+          id?: string; url: string; thumbnailUrl?: string; filename?: string;
+        };
+        out.push({
+          id: json.id,
+          url: json.url,
+          thumbnailUrl: json.thumbnailUrl,
+          filename: json.filename ?? file.name,
+          name: file.name,
+        });
+      }
+      onUploaded(out);
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-6 py-8 text-center transition-colors hover:bg-muted/40",
+        uploading && "pointer-events-none opacity-60",
+        className,
+      )}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        className="hidden"
+        onChange={(event) => void upload(event.target.files)}
+      />
+      <UploadCloud className="size-5 text-muted-foreground" />
+      <span className="text-sm font-medium">{t("Click to upload")}</span>
+      <span className="text-xs text-muted-foreground">{t("Upload product files")}</span>
+    </label>
+  );
+}

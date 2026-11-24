@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import { InlineEdit } from "@/components/shadcn-dashboard/input/inline-edit";
 import { CustomerProfileForm } from "./customer-profile-form";
+import { ProductRequirementForm } from "./product-requirement-form";
 import { PropertyRow, PropertiesPanel } from "./item-properties";
 
 type Item = WsTask | WsIssue;
@@ -168,6 +169,10 @@ export default function ItemDetailPage() {
           {item.action === "contact" || item.action === "customer" ? (
             <section className="rounded-xl border border-border bg-card p-5">
               <CustomerProfileForm taskId={item.id} />
+            </section>
+          ) : item.action === "product-requirement" ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <ProductRequirementForm taskId={item.id} />
             </section>
           ) : null}
           <section className="rounded-xl border border-border bg-card">

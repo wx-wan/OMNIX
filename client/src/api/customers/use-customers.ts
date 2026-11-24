@@ -56,9 +56,8 @@ export type Customer = {
   archived: boolean;
   createdAt: string;
   updatedAt: string;
-  _count?: { contacts: number; deals: number };
+  _count?: { contacts: number };
   contacts?: CustomerContact[];
-  deals?: Array<{ id: string; title?: string; stageId?: string | null; amount?: unknown }>;
 };
 
 export type CustomerPage = { items: Customer[]; total: number; page: number; pageSize: number };

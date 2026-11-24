@@ -8,9 +8,13 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from "@nestjs/common";
+import type { Request } from "express";
 import { MemberGuard } from "../auth/member.guard";
+import { ProductsService } from "../products/products.service";
+import { SubmitTaskProductsDto } from "../products/dto/product-master.dto";
 import { TasksService } from "./tasks.service";
 import { CreateTaskDto } from "./dto/create-task.dto";
 import { UpdateTaskDto } from "./dto/update-task.dto";
@@ -18,7 +22,10 @@ import { BulkCompleteTasksDto } from "./dto/bulk-complete-tasks.dto";
 
 @Controller("tasks")
 export class TasksController {
-  constructor(private readonly svc: TasksService) {}
+  constructor(
+    private readonly svc: TasksService,
+    private readonly products: ProductsService,
+  ) {}
 
   @Get()
   list(@Query("projectId") projectId?: string) {
@@ -36,6 +43,27 @@ export class TasksController {
   @UseGuards(MemberGuard)
   bulkComplete(@Body() dto: BulkCompleteTasksDto) {
     return this.svc.bulkComplete(dto.ids);
+  }
+
+  /** 「产品需求梳理」表单回填：读取 project_products，不读产品主档。 */
+  @Get(":id/products")
+  listProducts(@Param("id") id: string) {
+    return this.products.listTaskProducts(id);
+  }
+
+  /**
+   * 「产品需求梳理」任务整表提交：只写 project_products + 规格快照。
+   * 产品主档不再归属项目；projectId/sourceTaskId 由服务端从 Task 反查，前端不传。
+   */
+  @Post(":id/products")
+  @UseGuards(MemberGuard)
+  createProducts(
+    @Param("id") id: string,
+    @Body() dto: SubmitTaskProductsDto,
+    @Req() req: Request,
+  ) {
+    const actorId = (req.session as { userId?: string } | undefined)?.userId;
+    return this.products.createFromTask(id, dto, actorId);
   }
 
   @Get(":id/contact")

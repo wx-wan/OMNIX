@@ -52,7 +52,7 @@ import { customerDate, customerImage, customerWebsiteHref, toCustomerInput } fro
 import { CompanyAvatar, customerStage, customerStageVariant, useCustomerOwners } from "./customer-shared";
 import { CustomerFormDialog } from "./customer-form-dialog";
 
-/** 项目制：概览 + 项目 / 任务 / 问题，不再暴露商机、合同与待办。 */
+/** 项目制：概览 + 项目 / 任务 / 问题。 */
 const TABS = [
   { key: "overview", label: "Customer overview", icon: LayoutGrid },
   { key: "projects", label: "Projects", icon: FolderKanban },

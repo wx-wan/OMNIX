@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -148,8 +147,7 @@ export class CustomersService {
               businessCardFiles: true,
             },
           },
-          deals: { select: { id: true, amount: true } },
-          _count: { select: { contacts: true, deals: true } },
+          _count: { select: { contacts: true } },
         },
       }),
       this.prisma.customer.count({ where }),
@@ -163,7 +161,6 @@ export class CustomersService {
       where: { id },
       include: {
         contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
-        deals: { select: { id: true, title: true, stageId: true, amount: true }, orderBy: { createdAt: "desc" } },
         quotations: { select: { id: true, number: true, amount: true }, orderBy: { createdAt: "desc" } },
       },
     });
@@ -194,8 +191,6 @@ export class CustomersService {
 
   async remove(id: string, actorId?: string) {
     await this.assertPermission(actorId, "contacts.delete");
-    const deals = await this.prisma.deal.count({ where: { customerId: id } });
-    if (deals) throw new BadRequestException("客户已关联商机，请先归档");
     await this.prisma.customer.delete({ where: { id } });
     return { id };
   }

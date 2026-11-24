@@ -39,7 +39,7 @@ const ContactsSettings = () => {
   const globalValue = settings?.global;
   const [form, setForm] = useState({
     recycleDays: "30", warningDays: "7", privateLimit: "",
-    autoRecycleEnabled: true, protectDeal: true, protectSample: true, protectOrder: true,
+    autoRecycleEnabled: true, protectSample: true, protectOrder: true,
   });
   const current = {
     ...form,
@@ -48,7 +48,6 @@ const ContactsSettings = () => {
       warningDays: String(globalValue.warningDays ?? ""),
       privateLimit: globalValue.privateLimit == null ? "" : String(globalValue.privateLimit),
       autoRecycleEnabled: globalValue.autoRecycleEnabled,
-      protectDeal: globalValue.protectDeal,
       protectSample: globalValue.protectSample,
       protectOrder: globalValue.protectOrder,
     } : {}),
@@ -71,7 +70,6 @@ const ContactsSettings = () => {
         warningDays: current.warningDays ? Number(current.warningDays) : null,
         privateLimit: current.privateLimit ? Number(current.privateLimit) : null,
         autoRecycleEnabled: current.autoRecycleEnabled,
-        protectDeal: current.protectDeal,
         protectSample: current.protectSample,
         protectOrder: current.protectOrder,
       });
@@ -115,7 +113,6 @@ const ContactsSettings = () => {
             <div className="grid gap-3 sm:grid-cols-2">
               {([
                 ["autoRecycleEnabled", "Enable auto recycle"],
-                ["protectDeal", "Protect with open deals"],
                 ["protectSample", "Protect with active samples"],
                 ["protectOrder", "Protect with orders (reserved)"],
               ] as const).map(([key, label]) => (

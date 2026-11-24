@@ -56,7 +56,7 @@ import { CustomerFormDialog } from "./customer-form-dialog";
 
 const TITLE_W = "w-64 min-w-64";
 const COLUMN_MENU = [
-  "Country", "CustomerType", "Source", "Website", "PrimaryContact", "Owner", "DealAmount", "Followup",
+  "Country", "CustomerType", "Source", "Website", "PrimaryContact", "Owner", "Followup",
 ] as const;
 type ColumnLabel = (typeof COLUMN_MENU)[number];
 
@@ -67,7 +67,6 @@ const COLUMN_WIDTH: Record<ColumnLabel, string> = {
   Website: "w-48",
   PrimaryContact: "w-40",
   Owner: "w-32",
-  DealAmount: "w-36",
   Followup: "w-40",
 };
 
@@ -78,12 +77,8 @@ const columnLabel = (label: ColumnLabel) => ({
   Website: "Website",
   PrimaryContact: "Primary contact",
   Owner: "Owner",
-  DealAmount: "Total deal amount",
   Followup: "Recent follow-up",
 }[label]);
-
-const dealAmount = (row: Customer) =>
-  (row.deals ?? []).reduce((sum, deal) => sum + (Number(deal.amount ?? 0) || 0), 0);
 
 const primaryContact = (row: Customer) => {
   const contact = row.contacts?.find((item) => item.isPrimary) ?? row.contacts?.[0];
@@ -394,9 +389,6 @@ const CustomersApp = () => {
                               <span className="truncate text-sm">{ownerName(row.ownerId)}</span>
                             </div>
                           </PmsCell>
-                        );
-                        if (label === "DealAmount") return (
-                          <PmsCell key={label} w={COLUMN_WIDTH[label]}><span className="block truncate text-sm tabular-nums">¥ {dealAmount(row).toLocaleString()}</span></PmsCell>
                         );
                         return (
                           <PmsCell key={label} w={COLUMN_WIDTH[label]}><PmsDate text={customerDate(row.lastEffectiveFollowupAt)} /></PmsCell>

@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
-import { CrmService } from "../crm/crm.service";
+import { ChatterService } from "../chatter/chatter.service";
 import { ProductsService } from "../products/products.service";
 
 /** 工程变更状态机。 */
@@ -30,7 +30,7 @@ export const ECO_STATUS_LABELS: Record<string, string> = {
 export class EngineeringChangeService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly crm: CrmService,
+    private readonly chatter: ChatterService,
     private readonly products: ProductsService,
   ) {}
 
@@ -123,10 +123,10 @@ export class EngineeringChangeService {
       where: { id },
       data: { status: to },
     });
-    const actor = actorId ? await this.crm.getActorName(actorId) : "系统";
+    const actor = actorId ? await this.chatter.getActorName(actorId) : "系统";
     const body = `${actor} 将工程变更 ${eco.number} 状态由「${ECO_STATUS_LABELS[from] ?? from}」变更为「${ECO_STATUS_LABELS[to] ?? to}」`;
     for (const ep of eco.products) {
-      await this.crm.recordEvent(ep.productId, body, "product");
+      await this.chatter.recordEvent(ep.productId, body, "product");
     }
     return updated;
   }
@@ -162,11 +162,11 @@ export class EngineeringChangeService {
       where: { id },
       data: { status: "implemented" },
     });
-    const actor = actorId ? await this.crm.getActorName(actorId) : "系统";
+    const actor = actorId ? await this.chatter.getActorName(actorId) : "系统";
     for (const ep of eco.products) {
       try {
         await this.products.createRevision(ep.productId, actorId);
-        await this.crm.recordEvent(
+        await this.chatter.recordEvent(
           ep.productId,
           `${actor} 因工程变更 ${eco.number} 升版`,
           "product",

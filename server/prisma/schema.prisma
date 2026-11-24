@@ -22,21 +22,6 @@ enum Priority {
 // - 客户主数据 / 联系人 → Customer + CustomerContact
 // - 归属历史 / 跟进 / 回收配置 → 由 customers 模块接管（物理表名保留，避免数据迁移）
 
-// CRM 销售阶段（看板列）
-model Stage {
-  id        String   @id @default(cuid())
-  key       String   @unique
-  title     String
-  accent    String   @default("bg-slate-400") // 阶段强调色（tailwind 背景类）
-  position  Int      @default(0)
-  deals     Deal[]
-  stageLogs DealStageLog[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@map("stages")
-}
-
 // 客户主表（参考小满 OKKI CRM 客户模块）。全系统唯一的客户实体，
 // 2026-11-22 重构后由 customers 模块独占，承载 CRUD + 归属流转 + 跟进 + 回收配置。
 model Customer {
@@ -71,7 +56,6 @@ model Customer {
   aiGenerated     Boolean  @default(false) @map("ai_generated")
   archived        Boolean  @default(false)
   contacts        CustomerContact[]
-  deals           Deal[]
   quotations      Quotation[]
   activities      CustomerActivity[]
   history         CustomerOwnershipHistory[]
@@ -284,7 +268,6 @@ model CustomerSetting {
   recycleDays         Int?     @map("recycle_days")
   warningDays         Int?     @map("warning_days")
   autoRecycleEnabled  Boolean  @default(true) @map("auto_recycle_enabled")
-  protectDeal         Boolean  @default(true) @map("protect_deal")
   protectSample       Boolean  @default(true) @map("protect_sample")
   protectOrder        Boolean  @default(true) @map("protect_order")
   privateLimit        Int?     @map("private_limit")
@@ -331,12 +314,50 @@ model RecycleJobLog {
   @@map("recycle_job_logs")
 }
 
-// 产品（新建商机时落库；也可在「产品」页独立维护）
+// 产品（全局产品主档；不归属任何客户或项目，可被多个项目经 project_products 引用）
 model Product {
   id          String   @id @default(cuid())
-  name        String? // 产品名称（设计单完善；与 description 区分；MCP 同步不写）
-  description String? // 描述（仅系统内人工维护，MCP 同步不覆盖）
-  sourceProductId String? @map("source_product_id") // 外部平台商品编号（MCP 引流归因/去重，避免重复建产品）
+  productNo   String?  @unique @map("product_no") // 产品编号：自动编码，全局唯一
+  name        String? // 产品名称（业务层必填；历史空名由 namePending 标记，不用 description 补名）
+  nameEn      String?  @map("name_en")
+  modelNo     String?  @map("model_no") // 产品型号，与规格版本无关
+  description String? // 产品描述（富文本；旧列保留）
+  sourceProductId String? @map("source_product_id") // 外部平台商品编号（外部平台去重）
+
+  // —— 产品主档 V1.0：新业务语义。旧列一律保留兼容，禁止新旧字段双向写入 ——
+  customMode   String?  @map("custom_mode") // deep_custom | light_custom | stock
+  productSource String? @map("product_source") // self | customer | supplier | existing
+  processes    String[] @default([]) @map("processes") // 原子工艺多选：vinyl/injection/silicone/spray/pad_print/uv
+  tags         String[] @default([]) @map("tags")
+  activeStatus String   @default("draft") @map("active_status") // draft | enabled | disabled
+  ownerId      String?  @map("owner_id") // 产品负责人
+  referenceMoq Int?     @map("reference_moq") // 参考 MOQ
+  referenceLeadTimeDays Int? @map("reference_lead_time_days") // 参考交期（天）
+  namePending  Boolean  @default(false) @map("name_pending") // 历史名称待补全
+
+  // —— 历史兼容 / 来源追溯：不再作为产品归属关系 ——
+  projectId      String?  @map("project_id")
+  sourceTaskId   String?  @map("source_task_id")
+  sourceIssueId  String?  @map("source_issue_id")
+  stageKey       String?  @map("stage_key")
+  sourceStageKey String?  @map("source_stage_key")
+  sourceType     String?  @map("source_type")
+  sourceRefId    String?  @map("source_ref_id")
+  artifactKind   String?  @map("artifact_kind")
+  requirementNo  String?  @map("requirement_no")
+  createdBy      String?  @map("created_by")
+  updatedBy      String?  @map("updated_by")
+  deletedAt      DateTime? @map("deleted_at")
+  artifacts      ProductArtifact[] @relation("ProductArtifacts")
+
+  // —— 产品主档 V1.0 关联对象 ——
+  images          ProductImage[]        @relation("ProductImages")
+  specVersions    ProductSpecVersion[]  @relation("ProductSpecVersions")
+  processConfigs  ProductProcessConfig[] @relation("ProductProcessConfigs")
+  packages        ProductPackage[]      @relation("ProductPackages")
+  attachments     ProductAttachment[]   @relation("ProductAttachments")
+  projectProducts ProjectProduct[]      @relation("ProductProjectProducts")
+
   mode        String? // 模式
   process     String? // 工艺
   audience    String? // 受众
@@ -368,8 +389,7 @@ model Product {
   parent      Product?  @relation("ProductVariants", fields: [parentId], references: [id])
   variants    Product[] @relation("ProductVariants")
   isRequirement Boolean  @default(false) @map("is_requirement") // 是否为需求阶段新建的产品（需求产品）
-  archived     Boolean  @default(false) @map("archived") // 归档：关联了商机的产品不允许删除，只能归档隐藏
-  deals       Deal[]
+  archived     Boolean  @default(false) @map("archived") // 归档：存在关联产物的产品只能归档隐藏
   designOrders DesignOrder[] @relation("ProductDesignOrders")
   sampleOrders SampleOrder[] @relation("ProductSampleOrders")
   bomAsParent  BomItem[] @relation("ProductBomParent") // 作为父件时的 BOM 行
@@ -382,7 +402,220 @@ model Product {
 
   @@index([parentId])
   @@index([partNo])
+  @@index([projectId])
+  @@index([sourceTaskId])
+  @@index([sourceIssueId])
+  @@index([stageKey])
+  @@index([artifactKind])
+  @@index([categoryId])
+  @@index([activeStatus])
+  @@index([customMode])
+  @@index([audience])
+  @@index([ownerId])
+  @@index([processes], type: Gin)
+  @@index([tags], type: Gin)
   @@map("products")
+}
+
+/// 阶段产物：项目任务在各开发阶段生成的结构化快照，按「产品 × 阶段 × 类型」追溯与版本化。
+model ProductArtifact {
+  id          String   @id @default(cuid())
+  productId   String   @map("product_id")
+  product     Product  @relation("ProductArtifacts", fields: [productId], references: [id], onDelete: Cascade)
+  projectId   String?  @map("project_id")
+  taskId      String?  @map("task_id")
+  issueId     String?  @map("issue_id")
+  stageKey    String   @map("stage_key")
+  kind        String // product-requirement | design | sample | bom …
+  status      String   @default("draft")
+  revision    String   @default("A")
+  sourceType  String?  @map("source_type")
+  sourceRefId String?  @map("source_ref_id")
+  payload     Json // 表单原始快照（字段级留痕）
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([productId])
+  @@index([projectId])
+  @@index([taskId])
+  @@index([stageKey, kind])
+  @@map("product_artifacts")
+}
+
+/// 产品图片：只属于单个产品主档的主图与多角度图；与未来 Product Collection 图册严格隔离。
+model ProductImage {
+  id           String   @id @default(cuid())
+  productId    String   @map("product_id")
+  product      Product  @relation("ProductImages", fields: [productId], references: [id], onDelete: Cascade)
+  url          String
+  fileName     String?  @map("file_name")
+  mime         String?
+  size         Int?
+  kind         String   @default("angle") @map("kind") // main | angle
+  isPrimary    Boolean  @default(false) @map("is_primary")
+  position     Int      @default(0)
+  description  String?
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([productId, position])
+  @@map("product_images")
+}
+
+/// 产品规格版本：payload 冻结，历史版本只读；isCurrent 指定当前有效版本。
+model ProductSpecVersion {
+  id          String   @id @default(cuid())
+  productId   String   @map("product_id")
+  product     Product  @relation("ProductSpecVersions", fields: [productId], references: [id], onDelete: Cascade)
+  versionNo   String   @map("version_no") // V1.0 / V2.0 …
+  label       String?
+  status      String   @default("draft") // draft | effective | superseded
+  isCurrent   Boolean  @default(false) @map("is_current")
+  payload     Json
+  changeNote  String?  @map("change_note")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  processConfigs  ProductProcessConfig[] @relation("SpecProcessConfigs")
+  packages        ProductPackage[]       @relation("SpecPackages")
+  projectProducts ProjectProduct[]       @relation("SpecProjectProducts")
+
+  @@unique([productId, versionNo])
+  @@index([productId, isCurrent])
+  @@map("product_spec_versions")
+}
+
+/// 工艺配置：按原子工艺分块，专属字段存 config Json，避免把全部专属字段堆进一个表单。
+model ProductProcessConfig {
+  id            String   @id @default(cuid())
+  productId     String   @map("product_id")
+  product       Product  @relation("ProductProcessConfigs", fields: [productId], references: [id], onDelete: Cascade)
+  specVersionId String?  @map("spec_version_id")
+  specVersion   ProductSpecVersion? @relation("SpecProcessConfigs", fields: [specVersionId], references: [id], onDelete: SetNull)
+  processKey    String   @map("process_key") // vinyl | injection | silicone | spray | pad_print | uv
+  config        Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([productId, processKey, specVersionId])
+  @@index([productId])
+  @@map("product_process_configs")
+}
+
+/// 包装规格：cbm 为计算字段（外箱长宽高 cm 乘积 / 1_000_000）。
+model ProductPackage {
+  id                String   @id @default(cuid())
+  productId         String   @map("product_id")
+  product           Product  @relation("ProductPackages", fields: [productId], references: [id], onDelete: Cascade)
+  specVersionId     String?  @map("spec_version_id")
+  specVersion       ProductSpecVersion? @relation("SpecPackages", fields: [specVersionId], references: [id], onDelete: SetNull)
+  packagingMethod   String?  @map("packaging_method")
+  packageLength     Decimal? @db.Decimal(10, 2) @map("package_length")
+  packageWidth      Decimal? @db.Decimal(10, 2) @map("package_width")
+  packageHeight     Decimal? @db.Decimal(10, 2) @map("package_height")
+  packageWeight     Decimal? @db.Decimal(10, 2) @map("package_weight")
+  cartonQuantity    Int?     @map("carton_quantity")
+  cartonLength      Decimal? @db.Decimal(10, 2) @map("carton_length")
+  cartonWidth       Decimal? @db.Decimal(10, 2) @map("carton_width")
+  cartonHeight      Decimal? @db.Decimal(10, 2) @map("carton_height")
+  cartonGrossWeight Decimal? @db.Decimal(10, 2) @map("carton_gross_weight")
+  cbm               Decimal? @db.Decimal(12, 6)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([productId])
+  @@index([specVersionId])
+  @@map("product_packages")
+}
+
+/// 产品附件：design / 3d / 2d / color / process / quality / packaging / other。
+model ProductAttachment {
+  id           String   @id @default(cuid())
+  productId    String   @map("product_id")
+  product      Product  @relation("ProductAttachments", fields: [productId], references: [id], onDelete: Cascade)
+  fileType     String   @map("file_type")
+  name         String
+  url          String
+  version      String?
+  remark       String?
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([productId, fileType])
+  @@map("product_attachments")
+}
+
+/// 项目产品：项目与主档的多对多关联；productId 可空＝项目内先创建需求产品，后续再决定是否沉淀。
+model ProjectProduct {
+  id                  String   @id @default(cuid())
+  projectId           String   @map("project_id")
+  productId           String?  @map("product_id")
+  product             Product? @relation("ProductProjectProducts", fields: [productId], references: [id], onDelete: SetNull)
+  customerProductName String?  @map("customer_product_name")
+  customerProductNo   String?  @map("customer_product_no")
+  demandImage         String?  @map("demand_image")
+  specVersionId       String?  @map("spec_version_id")
+  specVersion         ProductSpecVersion? @relation("SpecProjectProducts", fields: [specVersionId], references: [id], onDelete: SetNull)
+  processRequirements Json?    @map("process_requirements")
+  demandQuantity      Int?     @map("demand_quantity")
+  targetPrice         Decimal? @db.Decimal(12, 2) @map("target_price")
+  deliveryDate        DateTime? @map("delivery_date")
+  customRequirements  String?  @map("custom_requirements")
+  status              String   @default("draft")
+  sourceTaskId        String?  @map("source_task_id")
+  sourceIssueId       String?  @map("source_issue_id")
+  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  specs               ProjectProductSpec[]     @relation("ProjectProductSpecs")
+  processes           ProjectProductProcess[] @relation("ProjectProductProcesses")
+
+  @@unique([projectId, productId])
+  @@index([projectId])
+  @@index([productId])
+  @@index([sourceTaskId])
+  @@index([specVersionId])
+  @@map("project_products")
+}
+
+/// 产品编号月度计数器：由服务端在事务内原子自增，保证 P{yyyyMM}{4位序号} 全局唯一。
+model ProductNoCounter {
+  period  String @id @map("period") // yyyyMM
+  nextNo  Int    @default(0) @map("next_no")
+  @@map("product_no_counters")
+}
+
+/// 项目产品规格快照：项目内修改规格不覆盖产品主档。
+model ProjectProductSpec {
+  id               String   @id @default(cuid())
+  projectProductId String   @map("project_product_id")
+  projectProduct   ProjectProduct @relation("ProjectProductSpecs", fields: [projectProductId], references: [id], onDelete: Cascade)
+  specVersionId    String?  @map("spec_version_id")
+  payload          Json
+  note             String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([projectProductId])
+  @@map("project_product_specs")
+}
+
+/// 项目产品工艺要求（独立于主档工艺配置）。
+model ProjectProductProcess {
+  id               String   @id @default(cuid())
+  projectProductId String   @map("project_product_id")
+  projectProduct   ProjectProduct @relation("ProjectProductProcesses", fields: [projectProductId], references: [id], onDelete: Cascade)
+  processKey       String   @map("process_key")
+  config           Json
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([projectProductId, processKey])
+  @@index([projectProductId])
+  @@map("project_product_processes")
 }
 
 // BOM（物料清单）：多级装配结构。父件（装配）由若干子件（零件/部件）组成，
@@ -411,6 +644,7 @@ model ProductCategory {
   parent       ProductCategory? @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
   children     ProductCategory[] @relation("CategoryTree")
   position     Int              @default(0)
+  active       Boolean          @default(true) @map("active") // 停用分类：保留历史分类与已关联产品
   specTemplate Json?            @map("spec_template") // 参数化规格模板：[{ key, label, type, unit?, options?, required? }]
   products     Product[]        @relation("ProductCategory")
   createdAt    DateTime         @default(now())
@@ -457,49 +691,10 @@ model EcoProduct {
   @@map("eco_products")
 }
 
-// CRM 交易/线索卡片（关联一个往来单位与一个产品）
-model Deal {
-  id          String    @id @default(cuid())
-  title       String // 商机名称（可由往来单位 + 产品派生）
-  description String?
-  tag         String? // 新签 / 续约 等
-  priority    Priority  @default(medium)
-  amount      Decimal?  @db.Decimal(12, 2) // 金额（元，可由 单价×数量 派生）
-  assignee    String? // 业务员
-  meta        String? // 备注 / 日期
-  source      String? // 来源（官网 / 转介绍 / 展会 等）
-  lifecycleStatus String @default("open") @map("lifecycle_status") // open | won | lost | cancelled
-  closedAt    DateTime? @map("closed_at")
-  closeResult String?   @map("close_result")
-  stage       Stage     @relation(fields: [stageId], references: [id])
-  stageId     String
-  position    Int       @default(0) // 同阶段内排序
-  customer    Customer? @relation(fields: [customerId], references: [id])
-  customerId  String?   @map("customer_id") // 唯一客户外键（2026-11-22 删除旧 contact_id）
-  product     Product?  @relation(fields: [productId], references: [id])
-  productId   String?   @map("product_id")
-  linesJson   String? @map("lines_json") // 订单明细（含组合/备注/排序；行级数量与折扣随行存；空 productId 的产品行会落入产品库）
-  priceIncludeTax Boolean @default(true) @map("price_include_tax") // 价格是否含税：true=单价含税（倒算税额），false=单价不含税（税额另计）
-  quotations  Quotation[]
-  fees        Fee[]
-  designOrders DesignOrder[]
-  sampleOrders SampleOrder[]
-  stageLogs   DealStageLog[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@index([stageId])
-  @@index([customerId])
-  @@index([productId])
-  @@map("deals")
-}
-
-// 费用单：按商机归集的费用明细（设计费 / 样品费 / 物流费 等），全部集中在费用单展示。
-// 推进到「样品」阶段时，后端/前端会检查是否存在 type=样品费 的费用。
+// 费用单：按项目归集的费用明细（设计费 / 样品费 / 物流费 等）。
+// 推进到「样品」阶段时会检查是否存在 type=样品费 的费用。
 model Fee {
   id        String   @id @default(cuid())
-  deal      Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  dealId    String   @map("deal_id")
   type      String // 费用类型（如 样品费 / 设计费 / 物流费 / 其他）
   amount    Decimal  @db.Decimal(12, 2) // 金额（元，CNY）
   note      String? // 备注（如费用说明 / 凭证号）
@@ -512,22 +707,19 @@ model Fee {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([dealId])
   @@index([refType])
   @@index([refId])
   @@map("fees")
 }
 
-/// 设计单：跟踪产品设计任务（设计先于打样）。负责人继承商机负责人；协助负责人为职位「设计」的用户；产品仅关联已有 Product。
+/// 设计单：跟踪产品设计任务（设计先于打样）。产品仅关联已有 Product。
 model DesignOrder {
   id              String   @id @default(cuid())
-  dealId          String   @map("deal_id")
-  deal            Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
   productId       String   @map("product_id") // 关联已有产品（不允许新建）
   product         Product  @relation("ProductDesignOrders", fields: [productId], references: [id])
   productName     String // 完善的产品名称（同步回写 Product.name）
   productType     String // 新品3D开发（设计） | 新品开发（设计）
-  responsibleId   String?  @map("responsible_id") // 负责人=商机负责人（继承快照）
+  responsibleId   String?  @map("responsible_id") // 负责人（继承快照）
   responsible     User?    @relation("DesignOrderResponsible", fields: [responsibleId], references: [id])
   assistantId     String?  @map("assistant_id") // 协助负责人=系统用户（User）
   assistant       User?    @relation("DesignOrderAssistant", fields: [assistantId], references: [id])
@@ -543,24 +735,21 @@ model DesignOrder {
   updatedAt       DateTime @updatedAt
 
   samples         SampleOrder[]
-  @@index([dealId])
   @@index([productId])
   @@index([responsibleId])
   @@index([assistantId])
   @@map("design_orders")
 }
 
-/// 打样单：跟踪实物样品生产与寄送，关联已确认的设计单。负责人继承商机负责人；协助负责人为供应商职位「跟单」。
+/// 打样单：跟踪实物样品生产与寄送，关联已确认的设计单。
 model SampleOrder {
   id                 String   @id @default(cuid())
-  dealId             String   @map("deal_id")
-  deal               Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
   productId          String?  @map("product_id") // 落库产品（继承设计单或选）
   product            Product? @relation("ProductSampleOrders", fields: [productId], references: [id])
   designOrderId      String   @map("design_order_id") // 关联已确认设计单（业务必填）
   designOrder        DesignOrder @relation(fields: [designOrderId], references: [id])
   sampleType         String // 11 种打样类型
-  responsibleId      String?  @map("responsible_id") // 负责人=商机负责人（继承）
+  responsibleId      String?  @map("responsible_id") // 负责人（继承）
   responsible        User?    @relation("SampleOrderResponsible", fields: [responsibleId], references: [id])
   assistantId        String?  @map("assistant_id") // 协助负责人=系统用户（User）
   assistant          User?    @relation("SampleOrderAssistant", fields: [assistantId], references: [id])
@@ -591,7 +780,6 @@ model SampleOrder {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  @@index([dealId])
   @@index([productId])
   @@index([designOrderId])
   @@index([responsibleId])
@@ -599,28 +787,12 @@ model SampleOrder {
   @@map("sample_orders")
 }
 
-// CRM 阶段停留日志：每次进入某阶段记一条，leftAt 为空表示当前所处阶段。
-model DealStageLog {
-  id         String   @id @default(cuid())
-  deal       Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  dealId     String
-  stage      Stage    @relation(fields: [stageId], references: [id])
-  stageId    String
-  stageKey   String // 快照阶段 key，阶段被删也不影响展示
-  stageTitle String // 快照阶段标题
-  enteredAt  DateTime @default(now())
-  leftAt     DateTime?
-
-  @@index([dealId])
-  @@map("deal_stage_logs")
-}
-
 // Chatter 操作/讨论记录：通用挂载到任意业务单据（resModel + resId）。
 // 系统机器人（ominXBot）会把「创建 / 字段修改 / 阶段变更」等操作历史写入此处。
 model ChatterMessage {
   id          String   @id @default(cuid())
-  resModel    String // 业务模型标识，如 "deal"
-  resId       String // 业务记录 id（如 deal.id）
+  resModel    String // 业务模型标识，如 "project"
+  resId       String // 业务记录 id（如 project.id）
   authorId    String? // 作者 User id（系统记录用机器人 id；人工评论用登录用户 id）
   authorName  String // 作者名快照（便于展示，避免作者被删后丢失）
   authorIsBot Boolean  @default(false) // 是否系统机器人（ominXBot）发出的操作记录
@@ -635,7 +807,7 @@ model ChatterMessage {
   @@map("chatter_messages")
 }
 
-// 系统级键值配置（设置页可写）。目前用于存储 MCP Server 的启用状态与访问令牌。
+// 系统级键值配置（设置页可写）：工作区默认事项、设计偏好等。
 model Setting {
   key        String   @id
   value      String
@@ -644,21 +816,19 @@ model Setting {
   @@map("settings")
 }
 
-// 报价单：商机推进到「报价」阶段时生成（一商多单）。客户引用商机的客户（同步展示），
-// 订单明细为创建时对商机产品需求的快照（linesJson 结构与 Deal 一致），金额由明细派生。
+// 报价单：按项目生成的报价记录。客户引用项目的客户（同步展示），
+// 订单明细为创建时对产品需求的快照，金额由明细派生。
 model Quotation {
   id              String    @id @default(cuid())
   number          String    @unique // 报价单号（S00001 起步）
-  deal            Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  dealId          String    @map("deal_id")
   customer        Customer? @relation(fields: [customerId], references: [id])
-  customerId      String?   @map("customer_id") // 与商机同步：唯一客户外键
+  customerId      String?   @map("customer_id") // 唯一客户外键
   shippingAddress String?   @map("shipping_address") // 收货地址（多行文本，预填客户国家）
   validUntil      DateTime? @map("valid_until") // 有效期至（默认创建 +14 天）
   paymentTerms    String?   @map("payment_terms") // 付款条款
   tradeTerms      String?   @map("trade_terms") // 贸易条款（EXW/FOB/CIF 等）
   deliveryDate    DateTime? @map("delivery_date") // 交付日期
-  linesJson       String?   @map("lines_json") // 订单明细（快照，结构同 Deal.linesJson）
+  linesJson       String?   @map("lines_json") // 订单明细快照
   amount          Decimal?  @db.Decimal(12, 2) // 合计（由明细派生：Σ 单价×数量×(1-折扣)）
   notes           String? // 备注
   priceIncludeTax Boolean @default(false) @map("price_include_tax") // 价格是否含税：true=单价含税（倒算税额），false=单价不含税（税额另计）
@@ -667,7 +837,6 @@ model Quotation {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  @@index([dealId])
   @@index([customerId])
   @@index([templateId])
   @@map("quotations")

@@ -54,7 +54,7 @@ export interface WorkspaceDefaults {
 type SeededTask = StageDefaultItem & { stage: string };
 const SEED_TASKS: SeededTask[] = [
   { stage: "requirement", title: "建立客户画像", description: "梳理目标客户的行业背景、采购角色与决策链路，明确关键诉求与痛点，为后续方案与报价提供依据。", assigneeRole: "lead", type: "input", action: "contact" },
-  { stage: "requirement", title: "梳理产品需求", description: "汇总客户对功能、规格、交付与验收的期望，形成可追踪的需求清单，作为打样与生产的输入。", assigneeRole: "lead" },
+  { stage: "requirement", title: "梳理产品需求", description: "汇总客户对功能、规格、交付与验收的期望，形成可追踪的需求清单，作为打样与生产的输入。", assigneeRole: "lead", type: "input", action: "product-requirement" },
   { stage: "quotation", title: "价格核算", description: "核算材料、模具、人工与物流成本，形成报价基准。", assigneeRole: "lead" },
   { stage: "quotation", title: "发送报价", description: "向客户正式发送报价单并确认接收。", assigneeRole: "lead" },
   { stage: "quotation", title: "报价反馈", description: "跟进客户对报价的反馈并记录调整意见。", assigneeRole: "lead" },
@@ -184,7 +184,7 @@ export class SettingsService {
     return { token };
   }
 
-  // —— 设计偏好：进入设计单页是否自动为本商机所有产品需求建草稿设计单 ——
+  // —— 设计偏好：进入设计单页是否自动为项目产品需求建草稿设计单 ——
   async getDesignSettings(): Promise<{ autoDecompose: boolean }> {
     const row = await this.prisma.setting.findUnique({
       where: { key: KEY_DESIGN_AUTO_DECOMPOSE },

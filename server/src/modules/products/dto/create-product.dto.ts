@@ -1,5 +1,4 @@
 import {
-  IsNotEmpty,
   IsOptional,
   IsString,
   IsNumber,
@@ -8,9 +7,24 @@ import {
 } from "class-validator";
 
 export class CreateProductDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  description: string; // 描述 *
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  sourceProductId?: string;
+
+  @IsOptional()
+  @IsString()
+  categoryId?: string;
+
+  @IsOptional()
+  specs?: Record<string, unknown>;
 
   @IsOptional()
   @IsString()
@@ -79,4 +93,41 @@ export class CreateProductDto {
 
   @IsOptional()
   drawings?: { name: string; url: string }[]; // 该版本图纸 / 3D / 规格 PDF
+
+  // —— 二期：项目任务溯源 ——
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+
+  @IsOptional()
+  @IsString()
+  sourceTaskId?: string;
+
+  @IsOptional()
+  @IsString()
+  sourceIssueId?: string;
+
+  @IsOptional()
+  @IsString()
+  stageKey?: string;
+
+  @IsOptional()
+  @IsString()
+  sourceStageKey?: string;
+
+  @IsOptional()
+  @IsString()
+  sourceType?: string;
+
+  @IsOptional()
+  @IsString()
+  sourceRefId?: string;
+
+  @IsOptional()
+  @IsString()
+  artifactKind?: string;
+
+  @IsOptional()
+  @IsString()
+  requirementNo?: string;
 }

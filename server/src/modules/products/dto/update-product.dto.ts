@@ -6,8 +6,12 @@ import {
   IsBoolean,
 } from "class-validator";
 
-// 产品更新：所有字段可选（创建用 CreateProductDto 要求 description 必填，更新不需要）。
+// 产品更新：状态流转走 /products/:id/status，不接受直接改 status。
 export class UpdateProductDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
   @IsOptional()
   @IsString()
   description?: string;
@@ -64,13 +68,22 @@ export class UpdateProductDto {
   specs?: Record<string, unknown>;
 
   @IsOptional()
-  @IsString()
-  status?: string;
-
-  @IsOptional()
   @IsBoolean()
   isRequirement?: boolean;
 
   @IsOptional()
   drawings?: { name: string; url: string }[];
+
+  // —— 二期：项目任务溯源 ——
+  @IsOptional()
+  @IsString()
+  requirementNo?: string;
+
+  @IsOptional()
+  @IsString()
+  stageKey?: string;
+
+  @IsOptional()
+  @IsString()
+  artifactKind?: string;
 }

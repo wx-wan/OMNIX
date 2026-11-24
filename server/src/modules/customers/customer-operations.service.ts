@@ -19,7 +19,6 @@ const DEFAULT_SETTINGS = {
   recycleDays: 30,
   warningDays: 7,
   autoRecycleEnabled: true,
-  protectDeal: true,
   protectSample: true,
   protectOrder: true,
   privateLimit: null as number | null,
@@ -240,17 +239,8 @@ export class CustomerOperationsService {
     return this.prisma.customerOwnershipHistory.findMany({ where: { customerId }, orderBy: { createdAt: "desc" } });
   }
 
-  async checkProtection(customerId: string) {
-    const global = await this.prisma.customerSetting.findUnique({ where: { key: "global" } });
-    const reasons: string[] = [];
-    if (global?.protectDeal !== false) {
-      const deals = await this.prisma.deal.findMany({
-        where: { customerId, lifecycleStatus: "open" },
-        select: { id: true, title: true },
-      });
-      if (deals.length) reasons.push(`未关闭商机 ${deals.length} 条：${deals.map((d) => d.title).join("、")}`);
-    }
-    return { protected: reasons.length > 0, reasons };
+  async checkProtection(_customerId: string) {
+    return { protected: false, reasons: [] as string[] };
   }
 
   async createNotification(userId: string, type: string, title: string, body: string, entityType?: string, entityId?: string, dedupeKey?: string) {
