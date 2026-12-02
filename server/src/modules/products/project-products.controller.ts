@@ -15,6 +15,7 @@ import type { Request } from "express";
 import { MemberGuard } from "../auth/member.guard";
 import { ProjectProductsService } from "./project-products.service";
 import {
+  CreateProjectProductAttachmentDto,
   CreateProjectProductDto,
   CreateProjectProductSpecDto,
   PromoteProjectProductDto,
@@ -35,6 +36,7 @@ export class ProjectProductsController {
     @Query("projectId") projectId?: string,
     @Query("productId") productId?: string,
     @Query("sourceTaskId") sourceTaskId?: string,
+    @Query("categoryId") categoryId?: string,
     @Query("status") status?: string,
     @Query("includeRemoved") includeRemoved?: string,
   ) {
@@ -42,6 +44,7 @@ export class ProjectProductsController {
       projectId,
       productId,
       sourceTaskId,
+      categoryId,
       status,
       includeRemoved: includeRemoved === "true",
     });
@@ -96,6 +99,30 @@ export class ProjectProductsController {
     @Body() dto: UpsertProjectProductProcessesDto,
   ) {
     return this.svc.upsertProcesses(id, dto);
+  }
+
+  @Get(":id/attachments")
+  listAttachments(@Param("id") id: string) {
+    return this.svc.listAttachments(id);
+  }
+
+  @Post(":id/attachments")
+  @UseGuards(MemberGuard)
+  addAttachment(
+    @Param("id") id: string,
+    @Body() dto: CreateProjectProductAttachmentDto,
+    @Req() req: Request,
+  ) {
+    return this.svc.addAttachment(id, dto, this.actor(req));
+  }
+
+  @Delete(":id/attachments/:attachmentId")
+  @UseGuards(MemberGuard)
+  deleteAttachment(
+    @Param("id") id: string,
+    @Param("attachmentId") attachmentId: string,
+  ) {
+    return this.svc.deleteAttachment(id, attachmentId);
   }
 
   @Post(":id/promote")

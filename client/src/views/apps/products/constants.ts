@@ -31,13 +31,26 @@ export const PRODUCT_TABS: { key: string; icon: LucideIcon }[] = [
 export const CUSTOM_MODES = ["deep_custom", "light_custom", "stock"] as const;
 export const PRODUCT_SOURCES = ["self", "customer", "supplier", "existing"] as const;
 export const PROCESS_KEYS = [
-  "vinyl", "injection", "silicone", "spray", "pad_print", "uv",
+  "vinyl", "injection", "drip_glue", "silicone",
 ] as const;
 export const AUDIENCES = ["children", "pet", "accessory", "stationery", "home"] as const;
 export const ACTIVE_STATUSES = ["draft", "enabled", "disabled"] as const;
 export const ATTACHMENT_TYPES = [
   "design", "3d", "2d", "color", "process", "quality", "packaging", "other",
 ] as const;
+
+/** 需求阶段固定枚举（与后端 product-master.dto.ts 一致）。 */
+export const REQUIREMENT_PACKAGING_METHODS = [
+  "opp_bag", "color_box", "blister", "display_box", "bulk", "other",
+] as const;
+export const REQUIREMENT_PACKAGING_LABELS: Record<string, string> = {
+  opp_bag: "OPP bag", color_box: "Color box", blister: "Blister",
+  display_box: "Display box", bulk: "Bulk", other: "Other",
+};
+export const REQUIREMENT_UNITS = ["pcs", "set", "box"] as const;
+export const REQUIREMENT_UNIT_LABELS: Record<string, string> = {
+  pcs: "PCS", set: "Set", box: "Box",
+};
 
 export const CUSTOM_MODE_LABELS: Record<string, string> = {
   deep_custom: "Deep customization",
@@ -53,10 +66,8 @@ export const PRODUCT_SOURCE_LABELS: Record<string, string> = {
 export const PROCESS_LABELS: Record<string, string> = {
   vinyl: "Vinyl",
   injection: "Injection",
+  drip_glue: "Drip glue",
   silicone: "Silicone",
-  spray: "Spray painting",
-  pad_print: "Pad printing",
-  uv: "UV coating",
 };
 export const AUDIENCE_LABELS: Record<string, string> = {
   children: "Children",

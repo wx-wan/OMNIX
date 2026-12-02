@@ -48,6 +48,10 @@ const CustomerDetailApp = Loadable(lazy(() => import('../views/apps/customers/de
 // 二期：产品需求梳理 → 产品库（项目任务产物汇总）
 const ProductsApp = Loadable(lazy(() => import('../views/apps/products')));
 const ProductDetailApp = Loadable(lazy(() => import('../views/apps/products/detail')));
+const QuotationsApp = Loadable(lazy(() => import('../views/apps/quotations')));
+const QuotationDetailApp = Loadable(lazy(() => import('../views/apps/quotations/detail')));
+const ExpensesApp = Loadable(lazy(() => import('../views/apps/expenses')));
+const ExpenseDetailApp = Loadable(lazy(() => import('../views/apps/expenses/detail')));
 // 官网 kanban-application-02 看板
 const KanbanApp = Loadable(lazy(() => import('../views/apps/kanban')));
 
@@ -70,6 +74,9 @@ const SettingsApiKeysPage = Loadable(lazy(() => import('../views/workspace/setti
 const SettingsLayoutPage = Loadable(lazy(() => import('../views/workspace/settings/layout')));
 // 工作区默认值：事项类型 / 操作 / 阶段与天数
 const SettingsDefaultsPage = Loadable(lazy(() => import('../views/workspace/settings/defaults')));
+// 导出模板管理
+const SettingsTemplatesPage = Loadable(lazy(() => import('../views/workspace/settings/templates')));
+const SettingsTemplateDetailPage = Loadable(lazy(() => import('../views/workspace/settings/templates/detail')));
 // Contacts V1.0：联系人配置中心
 const SettingsContactsPage = Loadable(lazy(() => import('../views/workspace/settings/contacts')));
 // RBAC：权限管理
@@ -179,6 +186,8 @@ const Router = [
           { path: '/settings/api-keys', element: <SettingsApiKeysPage /> },
           { path: '/settings/layout', element: <SettingsLayoutPage /> },
           { path: '/settings/defaults', element: <SettingsDefaultsPage /> },
+          { path: '/settings/templates', element: <SettingsTemplatesPage /> },
+          { path: '/settings/templates/:id', element: <SettingsTemplateDetailPage /> },
           { path: '/settings/contacts', element: <SettingsContactsPage /> },
           { path: '/settings/permissions', element: <SettingsPermissionsPage /> },
           { path: '/profile', element: <ProfilePage /> },
@@ -188,6 +197,10 @@ const Router = [
           { path: '/apps/customers/:id', element: <CustomerDetailApp /> },
           { path: '/apps/products', element: <ProductsApp /> },
           { path: '/apps/products/:id', element: <ProductDetailApp /> },
+          { path: '/apps/quotations', element: <QuotationsApp /> },
+          { path: '/apps/quotations/:id', element: <QuotationDetailApp /> },
+          { path: '/apps/expenses', element: <ExpensesApp /> },
+          { path: '/apps/expenses/:id', element: <ExpenseDetailApp /> },
         ],
       },
 

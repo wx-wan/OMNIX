@@ -62,7 +62,8 @@
 | 8 | 测试报告 | `docs/product-refactor/test-report.md` |
 | 9 | 未完成事项及风险 | `docs/product-refactor/outstanding-risks.md` |
 
-阶段过程文档另见 `phase1-audit.md` / `phase2-checkpoint.md` / `phase3-checkpoint.md`。
+阶段过程文档另见 `phase1-audit.md` / `phase2-checkpoint.md` / `phase3-checkpoint.md` / `phase4-checkpoint.md`。
+补充只读审计：`product-requirement-form-audit.md`（产品需求表单字段范围，2026-11-24）。
 
 ---
 

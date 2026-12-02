@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import {
   ItemAssigneeMenu,
   ItemPriorityMenu,
-  ItemStatusMenu,
+  ItemStatusValue,
 } from "./item-fields";
 
 /**
@@ -35,7 +35,6 @@ export type ItemsTableGroup = {
 
 export function ItemsTable({
   groups,
-  onStatus,
   onPriority,
   onAssignee,
   onAddIssue,
@@ -44,7 +43,6 @@ export function ItemsTable({
   emptyText,
 }: {
   groups: ItemsTableGroup[];
-  onStatus: (row: ItemsTableRow, status: string) => void;
   onPriority: (row: ItemsTableRow, priority: string) => void;
   onAssignee: (row: ItemsTableRow, assigneeId: string | null) => void;
   onAddIssue?: () => void;
@@ -80,7 +78,6 @@ export function ItemsTable({
                 title={group.title}
                 hint={group.hint}
                 items={group.items}
-                onStatus={onStatus}
                 onPriority={onPriority}
                 onAssignee={onAssignee}
                 renderTitle={renderTitle}
@@ -128,7 +125,6 @@ function GroupRows({
   title,
   hint,
   items,
-  onStatus,
   onPriority,
   onAssignee,
   renderTitle,
@@ -136,7 +132,6 @@ function GroupRows({
   title: string;
   hint: string;
   items: ItemsTableRow[];
-  onStatus: (row: ItemsTableRow, status: string) => void;
   onPriority: (row: ItemsTableRow, priority: string) => void;
   onAssignee: (row: ItemsTableRow, assigneeId: string | null) => void;
   renderTitle?: (row: ItemsTableRow) => ReactNode;
@@ -165,7 +160,7 @@ function GroupRows({
             <p className="text-xs text-muted-foreground">{row.no}</p>
           </td>
           <td className="px-3 py-3">
-            <ItemStatusMenu value={row.status} onChange={(status) => onStatus(row, status)} />
+            <ItemStatusValue value={row.status} />
           </td>
           <td className="px-3 py-3">
             <ItemPriorityMenu value={row.priority} onChange={(priority) => onPriority(row, priority)} />

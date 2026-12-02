@@ -540,7 +540,7 @@ export const nextTicketNo = () => {
  * - design：设计部成员；engineering：技术部成员；purchase：采购负责人（暂无采购部则回退 lead）
  * 任务真实入库 PostgreSQL，由 projects/index.tsx 创建项目后通过 /api/tasks 写入。
  */
-export type SeedAssigneeRole = "lead" | "design" | "purchase" | "engineering";
+export type SeedAssigneeRole = "lead" | "business" | "design" | "purchase" | "engineering";
 export type SeedTask = {
   stage: StageKey;
   title: string;
@@ -576,12 +576,16 @@ export const SEED_TASKS: SeedTask[] = [
     title: "价格核算",
     description: "核算材料、模具、人工与物流成本，形成报价基准。",
     assigneeRole: "lead",
+    type: "output",
+    action: "quotation",
   },
   {
     stage: "quotation",
     title: "发送报价",
-    description: "向客户正式发送报价单并确认接收。",
+    description: "预览并下载报价，确认客户接收。",
     assigneeRole: "lead",
+    type: "output",
+    action: "quotation-preview",
   },
   {
     stage: "quotation",
@@ -589,29 +593,30 @@ export const SEED_TASKS: SeedTask[] = [
     description: "跟进客户对报价的反馈并记录调整意见。",
     assigneeRole: "lead",
   },
-  // ── 样品阶段 · 经办人负责人 ──
-  { stage: "sample", title: "收取样品费用", description: "确认并收取客户样品费用。", assigneeRole: "lead" },
-  { stage: "sample", title: "下发设计单", description: "向设计团队下达设计任务单。", assigneeRole: "lead" },
-  { stage: "sample", title: "设计确认", description: "审核并确认设计方案。", assigneeRole: "lead" },
-  { stage: "sample", title: "下发工程单", description: "向工程团队下达工程任务单。", assigneeRole: "lead" },
-  { stage: "sample", title: "寄样", description: "安排样品寄送并跟踪物流。", assigneeRole: "lead" },
-  { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "lead" },
-  // ── 样品阶段 · 经办人设计角色 ──
-  { stage: "sample", title: "画图+渲染", description: "完成产品结构设计图与效果图渲染。", assigneeRole: "design" },
-  { stage: "sample", title: "安排3D打印", description: "根据设计图安排 3D 打印验证。", assigneeRole: "design" },
-  { stage: "sample", title: "移交模具店", description: "将确认的设计移交模具供应商。", assigneeRole: "design" },
+  // ── 样品阶段 · 业务 ──
+  { stage: "sample", title: "收取样品费用", description: "确认并收取客户样品费用，建立样品费单据。", assigneeRole: "business", type: "input", action: "expense" },
+  { stage: "sample", title: "提交样品登记", description: "基于项目产品登记内部或外购打样需求。", assigneeRole: "business", type: "input", action: "sample-request" },
+  { stage: "sample", title: "设计确认", description: "审核设计方案并反馈业务确认结果。", assigneeRole: "business" },
+  { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "business" },
+  // ── 样品阶段 · 设计 ──
+  { stage: "sample", title: "下发设计单", description: "基于项目产品下达设计任务单。", assigneeRole: "design", type: "input", action: "design-order" },
+  { stage: "sample", title: "画图+渲染", description: "完成产品结构设计图与效果图渲染。", assigneeRole: "design", type: "input", action: "design-order" },
+  { stage: "sample", title: "安排3D打印", description: "根据设计图安排 3D 打印验证。", assigneeRole: "design", type: "input", action: "design-order" },
+  { stage: "sample", title: "移交模具店", description: "将确认的设计移交模具供应商。", assigneeRole: "design", type: "input", action: "design-order" },
+  { stage: "sample", title: "通知模种到厂", description: "协调模种到厂时间并通知相关方。", assigneeRole: "design", type: "input", action: "design-order" },
   { stage: "sample", title: "安排下缸", description: "安排下缸试产并跟进首件。", assigneeRole: "design" },
-  { stage: "sample", title: "通知模种到厂", description: "协调模种到厂时间并通知相关方。", assigneeRole: "design" },
-  // ── 样品阶段 · 经办人采购角色 ──
+  // ── 样品阶段 · 工程 ──
+  { stage: "sample", title: "下发工程单", description: "向工程团队下达打样任务。", assigneeRole: "engineering" },
+  { stage: "sample", title: "安排打样", description: "基于样品登记安排工程打样并跟进进度。", assigneeRole: "engineering", type: "input", action: "sample-order" },
+  { stage: "sample", title: "寄样", description: "登记样品寄送信息并跟踪物流。", assigneeRole: "engineering", type: "input", action: "sample-shipping" },
+  { stage: "sample", title: "创建成品档案", description: "将项目产品沉淀为全局成品主档。", assigneeRole: "engineering", type: "input", action: "product-archive" },
+  { stage: "sample", title: "创建成品装配清单", description: "基于成品主档编制装配清单。", assigneeRole: "engineering", type: "input", action: "product-bom" },
+  // ── 样品阶段 · 采购 ──
   { stage: "sample", title: "采购大货模", description: "采购大货生产所需模具。", assigneeRole: "purchase" },
   { stage: "sample", title: "采购夹具", description: "采购生产夹具。", assigneeRole: "purchase" },
   { stage: "sample", title: "采购钢板", description: "采购所需钢板原材料。", assigneeRole: "purchase" },
   { stage: "sample", title: "包装辅材采购", description: "采购包装辅料。", assigneeRole: "purchase" },
   { stage: "sample", title: "组装辅材采购", description: "采购组装所需辅料。", assigneeRole: "purchase" },
-  // ── 样品阶段 · 经办人工程角色 ──
-  { stage: "sample", title: "安排打样", description: "安排工程打样并跟进进度。", assigneeRole: "engineering" },
-  { stage: "sample", title: "创建成品档案", description: "建立成品技术档案。", assigneeRole: "engineering" },
-  { stage: "sample", title: "创建成品装配清单", description: "编制成品 BOM 与装配清单。", assigneeRole: "engineering" },
 ];
 
 export const createProject = async (

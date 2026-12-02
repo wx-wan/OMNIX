@@ -21,6 +21,10 @@ import { ProjectsModule } from "./modules/projects/projects.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { RbacModule } from "./modules/rbac/rbac.module";
 import { UsersModule } from "./modules/users/users.module";
+import { QuotationsModule } from "./modules/quotations/quotations.module";
+import { QuotationTemplatesModule } from "./modules/quotation-templates/quotation-templates.module";
+import { ExpensesModule } from "./modules/expenses/expenses.module";
+import { SampleStageModule } from "./modules/sample-stage/sample-stage.module";
 
 @Module({
   imports: [
@@ -31,6 +35,10 @@ import { UsersModule } from "./modules/users/users.module";
     DashboardModule,
     ChatterModule,
     UsersModule,
+    QuotationsModule,
+    QuotationTemplatesModule,
+    ExpensesModule,
+    SampleStageModule,
     CustomersModule,
     ProductsModule,
     ProductCategoryModule,

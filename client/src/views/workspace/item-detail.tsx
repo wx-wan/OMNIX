@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -29,7 +29,7 @@ import type { WsTask, WsIssue } from "src/types/apps/workspace";
 import { PeopleField } from "./people-field";
 import {
   ItemPriorityMenu,
-  ItemStatusMenu,
+  ItemStatusValue,
   STATUS_LABEL,
   ISSUE_STATUS_LABEL,
 } from "./item-fields";
@@ -38,6 +38,23 @@ import { InlineEdit } from "@/components/shadcn-dashboard/input/inline-edit";
 import { CustomerProfileForm } from "./customer-profile-form";
 import { ProductRequirementForm } from "./product-requirement-form";
 import { PropertyRow, PropertiesPanel } from "./item-properties";
+import { PmsProgress } from "./pms";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  itemStatusFromProgress,
+  useItemFormProgress,
+  type ItemFormProgress,
+} from "@/api/workspace/item-form-status";
+import { QuotationItemForm } from "./quotation-item-form";
+import { QuotationPreviewItem } from "./quotation-preview-item";
+import { ExpenseItemForm } from "./expense-item-form";
+import {
+  DesignOrderItemForm,
+  ProductArchiveItemForm,
+  ProductBomItemForm,
+  SampleOrderItemForm,
+  SampleRequestItemForm,
+} from "./sample-stage-item-form";
 
 type Item = WsTask | WsIssue;
 const isIssue = (item: Item): item is WsIssue => "number" in item;
@@ -63,6 +80,8 @@ export default function ItemDetailPage() {
   }, [kind, tasks, issues, id]);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [formProgress, setFormProgress] = useState<ItemFormProgress | null>(null);
+  useEffect(() => setFormProgress(null), [id]);
   if (!item) {
     return (
       <div className="p-10 text-sm text-muted-foreground">{t("No items")}</div>
@@ -70,6 +89,42 @@ export default function ItemDetailPage() {
   }
 
   const issue = isIssue(item) ? item : null;
+  const quotationPreviewTask =
+    !issue &&
+    (item.action === "quotation-preview" ||
+      item.title === "发送报价" ||
+      item.title.toLowerCase() === "send quotation");
+  const quotationTask =
+    !issue &&
+    !quotationPreviewTask &&
+    (item.action === "quotation" ||
+      item.title === "价格核算" ||
+      item.title.toLowerCase() === "price calculation");
+  const expenseTask =
+    !issue &&
+    (item.action === "expense" ||
+      item.title === "收取样品费用" ||
+      item.title.toLowerCase() === "collect sample fee");
+  const sampleRequestTask =
+    !issue && (item.action === "sample-request" || item.title === "提交样品登记");
+  const designOrderTask =
+    !issue &&
+    (item.action === "design-order" ||
+      ["下发设计单", "画图+渲染", "安排3D打印", "移交模具店", "通知模种到厂"].includes(item.title));
+  const sampleOrderTask =
+    !issue &&
+    (item.action === "sample-order" ||
+      item.action === "sample-shipping" ||
+      ["安排打样", "寄样"].includes(item.title));
+  const productArchiveTask =
+    !issue && (item.action === "product-archive" || item.title === "创建成品档案");
+  const productBomTask =
+    !issue && (item.action === "product-bom" || item.title === "创建成品装配清单");
+  const designWorkType = item.title === "安排3D打印"
+    ? "3d"
+    : ["移交模具店", "通知模种到厂"].includes(item.title)
+      ? "mold"
+      : "design";
   /** 编号口径与项目详情/列表一致：任务 #T001（taskNo），问题 #Q{number}。 */
   const itemNo = issue
     ? `#Q${issue.number}`
@@ -168,13 +223,93 @@ export default function ItemDetailPage() {
         <div className="flex flex-col gap-4">
           {item.action === "contact" || item.action === "customer" ? (
             <section className="rounded-xl border border-border bg-card p-5">
-              <CustomerProfileForm taskId={item.id} />
+              <CustomerProfileForm taskId={item.id} onProgressChange={setFormProgress} />
             </section>
           ) : item.action === "product-requirement" ? (
-            <section className="rounded-xl border border-border bg-card p-5">
-              <ProductRequirementForm taskId={item.id} />
+            <section className="rounded-xl border border-border bg-card px-5 py-3">
+              <ProductRequirementForm
+                taskId={item.id}
+                projectId={item.projectId}
+                onProgressChange={setFormProgress}
+              />
             </section>
-          ) : null}
+          ) : quotationPreviewTask ? (
+            <QuotationPreviewItem
+              taskId={item.id}
+              projectId={projectId}
+              sent={item.status === "done" || item.status === "closed"}
+              onProgressChange={setFormProgress}
+            />
+          ) : quotationTask ? (
+            <QuotationItemForm
+              taskId={item.id}
+              projectId={projectId}
+              customerId={snap?.projects?.find((project) => project.id === projectId)?.customerId}
+              onProgressChange={setFormProgress}
+            />
+          ) : expenseTask ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <ExpenseItemForm
+                taskId={item.id}
+                projectId={projectId}
+                customerId={snap?.projects?.find((project) => project.id === projectId)?.customerId}
+                onProgressChange={setFormProgress}
+              />
+            </section>
+          ) : sampleRequestTask ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <SampleRequestItemForm
+                taskId={item.id}
+                projectId={projectId}
+                onProgressChange={setFormProgress}
+              />
+            </section>
+          ) : designOrderTask ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <DesignOrderItemForm
+                taskId={item.id}
+                projectId={projectId}
+                workType={designWorkType}
+                onProgressChange={setFormProgress}
+              />
+            </section>
+          ) : sampleOrderTask ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <SampleOrderItemForm
+                taskId={item.id}
+                projectId={projectId}
+                mode={item.action === "sample-shipping" || item.title === "寄样" ? "shipping" : "sampling"}
+                onProgressChange={setFormProgress}
+              />
+            </section>
+          ) : productArchiveTask ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <ProductArchiveItemForm
+                taskId={item.id}
+                projectId={projectId}
+                onProgressChange={setFormProgress}
+              />
+            </section>
+          ) : productBomTask ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <ProductBomItemForm
+                taskId={item.id}
+                projectId={projectId}
+                onProgressChange={setFormProgress}
+              />
+            </section>
+          ) : (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <ItemNoteForm
+                key={item.id}
+                initialValue={item.description}
+                onProgressChange={setFormProgress}
+                onSave={(description, status) =>
+                  update({ description, status } as Partial<Item>)
+                }
+              />
+            </section>
+          )}
           <section className="rounded-xl border border-border bg-card">
             <h2 className="border-b border-border px-5 py-4 text-base font-semibold">
               {t("Activity")}
@@ -190,12 +325,16 @@ export default function ItemDetailPage() {
         <PropertiesPanel title={t("Properties")}>
           <div className="divide-y divide-border px-5">
             <PropertyRow label={t("Status")}>
-              <ItemStatusMenu
-                value={item.status}
-                labelMap={statusLabelMap}
-                onChange={(status) => void update({ status } as Partial<Item>)}
-              />
+              <ItemStatusValue value={item.status} labelMap={statusLabelMap} />
             </PropertyRow>
+            {formProgress ? (
+              <PropertyRow label={t("Progress")}>
+                <PmsProgress
+                  value={formProgress.percent}
+                  status={item.status === "done" ? "completed" : "active"}
+                />
+              </PropertyRow>
+            ) : null}
             <PropertyRow label={t("Priority")}>
               <ItemPriorityMenu
                 value={item.priority}
@@ -254,6 +393,59 @@ export default function ItemDetailPage() {
   );
 
   return <div className="flex min-w-0 flex-1 flex-col">{content}</div>;
+}
+
+/** 无预设表单事项的默认录入框：填写即推进进度，保存后由公共状态逻辑决定完成状态。 */
+function ItemNoteForm({
+  initialValue,
+  onProgressChange,
+  onSave,
+}: {
+  initialValue: string;
+  onProgressChange: (progress: ItemFormProgress) => void;
+  onSave: (description: string, status: string) => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(initialValue);
+  const [submitting, setSubmitting] = useState(false);
+  const progress = useItemFormProgress([value], onProgressChange);
+
+  useEffect(() => setValue(initialValue), [initialValue]);
+
+  const submit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSave(value, itemStatusFromProgress(progress));
+      toast.success(t("Saved successfully"));
+    } catch (error) {
+      toast.error((error as Error).message || t("Operation failed"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <Textarea
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder={t("Description")}
+        className="min-h-32"
+      />
+      <div className="flex justify-end">
+        <Button type="submit" disabled={submitting}>
+          {submitting ? "…" : t("Save")}
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 function ActivityLine({ color, text, time }: { color: string; text: string; time: string }) {

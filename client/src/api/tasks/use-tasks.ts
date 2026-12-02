@@ -22,7 +22,7 @@ export type TaskInput = {
 const KEY = "/api/tasks";
 
 /** 任意写入后刷新所有 /api/tasks* 缓存，保证列表页与详情页同步。 */
-const revalidateTasks = () =>
+export const revalidateTasks = () =>
   globalMutate((key) => typeof key === "string" && key.startsWith(KEY));
 
 const isDone = (status?: string | null) =>
@@ -32,14 +32,18 @@ const isDone = (status?: string | null) =>
  * 阶段随任务推进：若项目当前阶段的任务（非空）全部完成，则把项目 stage 推进到下一阶段。
  * 空阶段不自动推进（等任务初始化），最后一阶段封顶（nextStage 返回自身）也不推进。
  */
-async function maybeAdvanceStage(projectId: string) {
+export async function maybeAdvanceStage(projectId: string) {
   try {
     const [tasks, project] = await Promise.all([
       getFetcher(`${KEY}?projectId=${encodeURIComponent(projectId)}`) as Promise<WsTask[]>,
-      getFetcher(`/api/projects/${encodeURIComponent(projectId)}`) as Promise<{ stage?: string }>,
+      getFetcher(`/api/projects/${encodeURIComponent(projectId)}`) as Promise<{
+        stage?: string;
+        status?: string;
+      }>,
     ]);
     const current = project?.stage as StageKey;
     if (!current || !STAGE_KEYS.includes(current)) return;
+    if (project?.status && project.status !== "active") return;
     const stageTasks = tasks.filter((task) => task.sprintId === current);
     if (!stageTasks.length || !stageTasks.every((task) => isDone(task.status))) return;
     const next = nextStage(current);

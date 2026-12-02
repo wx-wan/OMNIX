@@ -87,6 +87,7 @@ export type ProjectProductLinkRecord = {
   productId?: string | null;
   customerProductName?: string | null;
   customerProductNo?: string | null;
+  categoryId?: string | null;
   demandImage?: string | null;
   specVersionId?: string | null;
   processRequirements?: Record<string, unknown> | null;
@@ -97,6 +98,10 @@ export type ProjectProductLinkRecord = {
   status: string;
   sourceTaskId?: string | null;
   sourceIssueId?: string | null;
+  attachments?: {
+    id: string; fileType: string; name: string; url: string;
+    version?: string | null; remark?: string | null; createdAt: string;
+  }[];
   deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -200,6 +205,7 @@ export type ProjectProductFilters = {
   projectId?: string;
   productId?: string;
   sourceTaskId?: string;
+  categoryId?: string;
   status?: string;
   includeRemoved?: boolean;
 };
@@ -272,6 +278,9 @@ export async function revalidateProductMaster() {
 }
 
 /* ── 主档 ─────────────────────────────────────────────────────────────── */
+
+export const loadProductMaster = (id: string) =>
+  getFetcher(masterDetailKey(id)) as Promise<ProductMasterDetail>;
 
 export const createProductMaster = (payload: Record<string, unknown>) =>
   postFetcher(MASTER_KEY, payload) as Promise<ProductMasterDetail>;

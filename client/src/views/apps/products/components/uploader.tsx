@@ -22,11 +22,14 @@ export function ProductUploader({
   multiple = true,
   onUploaded,
   className,
+  compact = false,
 }: {
   accept?: string;
   multiple?: boolean;
   onUploaded: (files: UploadedFile[]) => void;
   className?: string;
+  /** 表格内紧凑模式：只渲染一个小图标按钮，用于行内上传。 */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,6 +62,29 @@ export function ProductUploader({
       if (inputRef.current) inputRef.current.value = "";
     }
   };
+
+  if (compact) {
+    return (
+      <label
+        title={t("Click to upload")}
+        className={cn(
+          "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-ring hover:bg-muted/40 hover:text-foreground",
+          uploading && "pointer-events-none opacity-60",
+          className,
+        )}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          multiple={multiple}
+          className="hidden"
+          onChange={(event) => void upload(event.target.files)}
+        />
+        <UploadCloud className="size-4" />
+      </label>
+    );
+  }
 
   return (
     <label

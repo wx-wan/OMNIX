@@ -123,7 +123,10 @@
 |---|---|:--:|---|
 | `id` / `project_id` | text | ✕ | 主键 / → projects（字符串校验） |
 | `product_id` | text | ○ | → products SET NULL；可空支持先建项目产品 |
-| `customer_product_name` / `customer_product_no` | text | ○ | 客户侧名称 / 编号 |
+| `category_id` | text | ○ | **需求表单 V2 新增**：后端分类树 id，支持按品类筛选 |
+| `customer_id` | text | ○ | **需求表单 V2 新增**：由项目客户派生，客户产品编号去重维度 |
+| `customer_product_name` | text | ○ | 客户侧名称（需求名称） |
+| `customer_product_no` | text | ○ | 需求编号，**服务端自增** `REQ{yyyyMM}{4位序号}`，表单不可填 |
 | `demand_image` | text | ○ | 项目侧需求图 |
 | `spec_version_id` | text | ○ | 引用具体规格版本 |
 | `process_requirements` | jsonb | ○ | 任务表单工艺/单位等结构化信息 |
@@ -144,6 +147,13 @@
 
 ---
 
+## 9b. `project_product_attachments` 需求文件（9 列）
+
+`id(text✕)`, `project_product_id(text✕ → project_products CASCADE)`, `file_type(text✕，8 类与主档附件一致)`, `name(text✕)`, `url(text✕)`, `version(text○)`, `remark(text○)`, `uploaded_by_id(text○)`, `createdAt/updatedAt(ts✕)`。
+需求阶段所有文件上传统一进入本表；不写 `product_attachments`，避免未沉淀的需求产品污染主档附件。
+
+---
+
 ## 10. `project_product_processes` 项目工艺要求（5 列）
 
 `id(text✕)`, `project_product_id(text✕)`, `process_key(text✕)`, `config(jsonb✕)`, `createdAt/updatedAt(ts✕)`；唯一约束 `(project_product_id, process_key)`。
@@ -153,6 +163,10 @@
 ## 11. `product_no_counters` 编号计数器（2 列）
 
 `period(text✕)`（yyyyMM，PK）, `next_no(int✕)`（下一个序号）。
+
+## 11b. `requirement_no_counters` 需求编号计数器（2 列）
+
+`period(text✕)`（yyyyMM，PK）, `next_no(int✕)`（下一个序号）；生成 `REQ{yyyyMM}{4位序号}`，由服务端在事务内 UPSERT 自增，表单不暴露。
 
 ---
 

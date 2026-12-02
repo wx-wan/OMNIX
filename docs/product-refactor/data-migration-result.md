@@ -10,6 +10,19 @@
 6. `npx prisma migrate resolve --applied 20261124000000_product_master_v1`。
 7. 复核：`migrate status` = `Database schema is up to date!`；`_prisma_migrations` 17 行、0 未完成；迁移后 `migrate diff` = 空迁移。
 
+### 1.0 需求编号自增迁移（2026-11-24）
+
+`server/prisma/migrations/20261124000002_requirement_no_counter/migration.sql`：新建 `requirement_no_counters(period PK, next_no)`，并从历史 `customer_product_no` 中 `REQyyyyMM####` 格式回填 next_no。迁移前备份 `/tmp/omnix_dev_before_requirement_no_counter.dump`，`psql` 事务执行成功，`migrate resolve --applied`，迁移后 diff 为空。
+
+### 1.1 需求表单 V2 增量迁移（2026-11-24）
+
+`prisma/migrations/20261124000001_requirement_form_v2/migration.sql`：
+- `project_products` 新增 `category_id` / `customer_id` 两列；
+- 新建 `project_product_attachments` 表（需求文件统一附件）；
+- 3 个普通索引 + 1 个客户产品编号部分唯一索引 `(customer_id, customer_product_no) WHERE deleted_at IS NULL AND 编号非空`；
+- 回填历史 `process_requirements.categoryId` → `category_id`，`projects.customer_id` → `project_products.customer_id`；
+- 迁移前备份 `/tmp/omnix_dev_before_requirement_form_v2.dump`；`psql` 单事务执行成功，`migrate resolve --applied`，迁移后 diff 为空。
+
 ---
 
 ## 2. 结构变更

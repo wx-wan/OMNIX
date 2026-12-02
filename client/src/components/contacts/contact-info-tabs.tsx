@@ -24,7 +24,7 @@ const SOCIALS = ["微信", "WhatsApp", "LinkedIn", "Facebook", "Twitter", "其�
 const AREA_CODES = ["+86", "+1", "+44", "+81"];
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <label className="mb-2 block text-xs font-medium text-foreground">{children}</label>;
+  return <label className="mb-2 block text-sm font-medium text-foreground">{children}</label>;
 }
 
 function OptionSelect({

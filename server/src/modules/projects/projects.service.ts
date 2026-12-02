@@ -42,6 +42,7 @@ export class ProjectsService {
     });
     /** 职位 → 中文职位名（Contact.position），与部门无关；无匹配时回退项目负责人。 */
     const POSITION_LABEL: Record<string, string> = {
+      business: "业务",
       design: "设计",
       art: "美工",
       operations: "运营",

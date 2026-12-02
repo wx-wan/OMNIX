@@ -56,7 +56,7 @@ export class ChatterService {
   }
 
   /**
-   * 以系统机器人身份，往讨论区同步发一条「带附件的存档消息」（如导出报价单 xlsx）。
+   * 以系统机器人身份，往讨论区同步发一条「带附件的存档消息」（如导出报价 xlsx）。
    * 客户端传 base64，服务端落盘到 /uploads 并写入 ChatterMessage（authorIsBot=true）。
    */
   async postArchiveFile(
@@ -94,7 +94,7 @@ export class ChatterService {
         authorName: bot.name,
         authorIsBot: true,
         authorAvatar: bot.avatarUrl ?? null,
-        body: `报价单「${name}」已导出并存档`,
+        body: `报价「${name}」已导出并存档`,
         attachmentName: name,
         attachmentUrl: `/uploads/${fileName}`,
       },

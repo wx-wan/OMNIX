@@ -15,12 +15,44 @@ import { toCustomerInput } from "@/views/apps/customers/customer-adapter";
 import { getTaskCustomerId, submitCustomerForm } from "@/api/customers/customer-task-form";
 import { getFetcher } from "@/api/global-fetcher";
 import type { Customer } from "@/api/customers/use-customers";
+import {
+  syncItemFormStatus,
+  useItemFormProgress,
+  type ItemFormProgress,
+} from "@/api/workspace/item-form-status";
+
+/** 客户表单每个可见控件计一格进度。 */
+const customerProgressValues = (form: CustomerInput): unknown[] => [
+  form.name,
+  form.country,
+  form.customerType,
+  form.source,
+  form.website,
+  ...form.contacts.flatMap((contact) => [
+    contact.nickname,
+    contact.email,
+    contact.jobRank,
+    contact.position,
+    contact.birthday,
+    contact.gender === "unset" ? "" : contact.gender,
+    contact.contactNotes,
+    contact.businessCardFiles,
+    ...contact.socialAccounts.flatMap((account) => [account.platform, account.account]),
+    ...contact.phoneNumbers.flatMap((phone) => [phone.areaCode, phone.number]),
+  ]),
+];
 
 /**
  * 事项详情「新建客户」表单：与客户列表新建弹窗共用同一份字段区，
  * 去掉弹窗外壳与步骤编号后扁平同框展示，并保留事项 ↔ 客户的绑定回填。
  */
-export function CustomerProfileForm({ taskId }: { taskId?: string }) {
+export function CustomerProfileForm({
+  taskId,
+  onProgressChange,
+}: {
+  taskId?: string;
+  onProgressChange?: (progress: ItemFormProgress) => void;
+}) {
   const { t } = useTranslation();
   const { mutate } = useSWRConfig();
   const [form, setForm] = useState<CustomerInput>(emptyCustomer);
@@ -28,6 +60,7 @@ export function CustomerProfileForm({ taskId }: { taskId?: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
+  const progress = useItemFormProgress(customerProgressValues(form), onProgressChange);
 
   useEffect(() => {
     if (!taskId) return;
@@ -63,8 +96,11 @@ export function CustomerProfileForm({ taskId }: { taskId?: string }) {
     try {
       const { id } = await submitCustomerForm(form, taskId, boundId);
       setBoundId(id);
+      await Promise.all([
+        syncItemFormStatus(taskId, progress),
+        mutate((key) => typeof key === "string" && key.startsWith("/api/customers")),
+      ]);
       toast.success(t("Saved successfully"));
-      await mutate((key) => typeof key === "string" && key.startsWith("/api/customers"));
     } catch (error) {
       toast.error((error as Error).message || t("Operation failed"));
     } finally {

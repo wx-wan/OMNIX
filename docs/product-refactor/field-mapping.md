@@ -26,7 +26,7 @@
 | 维度 | 落点 | 取值 |
 |---|---|---|
 | 模式 | `products.custom_mode` | `deep_custom / light_custom / stock` |
-| 工艺 | `products.processes String[]` | 原子项 `vinyl / injection / silicone / spray / pad_print / uv`；组合工艺＝数组多值，不建组合码 |
+| 工艺 | `products.processes String[]` | 原子项 `vinyl / injection / drip_glue / silicone`（搪胶/注塑/滴胶/硅胶）；组合工艺＝数组多值，不建组合码 |
 | 受众 | `products.audience` | 儿童 / 宠物 / 配件 / 文具 / 家居 |
 | 品类 | `product_categories` 树 | 23 个已批准分类，`active` 可停用；与工艺无绑定 |
 

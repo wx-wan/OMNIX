@@ -1,12 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Circle,
   CircleCheck,
-  CircleDashed,
-  CircleDot,
-  CircleDotDashed,
-  CircleX,
   Columns3,
   List,
   ListFilter,
@@ -27,6 +22,7 @@ import {
   ItemPriorityMenu,
   ItemStatusMenu,
   ISSUE_STATUS_LABEL,
+  itemStatusVisual,
 } from "../item-fields";
 import Loading from "@/components/shadcn-dashboard/spinner/loading";
 import { NewIssueDialog, type NewIssueValues } from "../create-dialogs";
@@ -68,14 +64,6 @@ const STATUS_GROUPS: { label: string; values: string[] }[] = [
   { label: "Done", values: ["done"] },
   { label: "Closed", values: ["closed"] },
 ];
-const STATUS_ICON: Record<string, { icon: typeof Circle; color: string }> = {
-  backlog: { icon: CircleDashed, color: "text-amber-500" },
-  todo: { icon: Circle, color: "text-sky-500" },
-  in_progress: { icon: CircleDot, color: "text-blue-500" },
-  review: { icon: CircleDotDashed, color: "text-orange-500" },
-  done: { icon: CircleCheck, color: "text-teal-500" },
-  closed: { icon: CircleX, color: "text-red-500" },
-};
 export default function IssuesPage({
   projectId,
   embedded,
@@ -161,7 +149,7 @@ export default function IssuesPage({
   if (isLoading || issuesLoading || !snap) return <Loading />;
 
   const statusIcon = (status: string) => {
-    const spec = STATUS_ICON[status] ?? STATUS_ICON.backlog;
+    const spec = itemStatusVisual(status);
     const Icon = spec.icon;
     return <Icon className={`size-4 ${spec.color}`} />;
   };

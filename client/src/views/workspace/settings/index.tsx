@@ -23,6 +23,7 @@ const TABS = [
   { label: "Integrations", to: "/settings/integrations" },
   { label: "API Keys", to: "/settings/api-keys" },
   { label: "Preferences", to: "/settings/defaults" },
+  { label: "Templates", to: "/settings/templates" },
   { label: "Contacts", to: "/settings/contacts" },
   { label: "Permissions", to: "/settings/permissions" },
   { label: "Layout", to: "/settings/layout" },

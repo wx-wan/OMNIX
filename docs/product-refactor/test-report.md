@@ -69,6 +69,33 @@
 
 ---
 
+## 4b. 需求表单 V2 验收（2026-11-24）
+
+证据：`/tmp/omnix_req_v2_smoke.py`、`/tmp/req-form.yaml`。
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 新字段提交 | PASS | `categoryId/customMode/modelNo/processes[]/audience/unit/quantity/price/deliveryDate/demandImage/certification*/packaging*` 全部返回并落库 |
+| 结构化 `processRequirements` | PASS | JSONB 含 `processes`、`customMode`、`modelNo`、`categoryId` |
+| 需求规格快照 | PASS | `project_product_specs.payload` 含认证 / 包装字段 |
+| 需求文件统一附件 | PASS | `project_product_attachments` 2 行，回填接口返回 2 条 |
+| 回填一致性 | PASS | `GET /tasks/:id/products` 返回全部新字段与附件 |
+| 客户编号去重 | PASS | 同批次重复 400；同客户跨行重复 400 |
+| 需求编号后端自增 | PASS | 新行生成 `REQ2026110001/0002`，连续唯一；已有行保留原编号；表单不再显示需求编号输入 |
+| UI 渲染与提交 | PASS | 需求名称/客户要求/品类/模式/工艺多选/认证包装/数量单位目标价交期/参考图/文件全部渲染；填必填项后 Save 成功落库 |
+| 工艺方向收敛 | PASS | UI 仅 4 个按钮：搪胶 / 注塑 / 滴胶 / 硅胶；喷涂 / 移印 / UV 不再出现 |
+| 引用产品 Autocomplete | PASS | 输入 `USB` 联想出 1 条产品，选中后输入框回填编号+名称，「应用主档字段」按钮启用且点击后带入字段；0 pageerror |
+| Repeater 卡片式布局 | PASS | 每条需求一张 Card（cardCount 随「新增需求」增加）；无 `<table>`；标题「需求 N」+ 引用状态 + 删除按钮 |
+| 字段合并与移除 | PASS | 需求名称与引用产品合并为一个 Autocomplete 输入；页面无「产品型号」「需求编号」「认证类型」；0 pageerror |
+| 工艺方向 checkbox-14 block | PASS | 新增 `components/shadcn-dashboard/checkbox/checkbox-14.tsx` 并受控复用；渲染 4 个 checkbox 胶囊，点击 Vinyl 后计数更新为「1 filters applied」，Clear all 可用 |
+| 文件 file-upload-01 block | PASS | 新增 `components/shadcn-dashboard/file-upload/file-upload-01.tsx`；替换参考图/需求文件控件后渲染 2 个上传区；单图与多文件上传均返回 201 并回显文件卡片；测试数据已清理 |
+| 文案层级与工艺标签 | PASS | 表单内上传标题 14px/500、说明 12px/16；工艺胶囊只显示当前语言（英文 `Vinyl`/中文 `搪胶`），无双语重复；提示文案随语言切换 |
+| 应用主档字段 | PASS | 选择 `USB-C 快充适配器` 后点击应用：名称、备注带入；主档图片写入需求参考图并渲染缩略图；0 pageerror |
+| 按描述模糊匹配 | PASS | 输入描述关键词「无人机」联想出对应产品（名称为空，显示待补全名称 + 描述摘要） |
+| 控制台 | PASS | 0 error / 0 warning |
+
+---
+
 ## 5. 测试数据清理与最终基线
 
 验收脚本通过 API + SQL 删除本轮创建的 3 个测试产品、2 条项目关联；UI 验收创建的 1 个产品亦已删除；`product_no_counters.next_no` 复位为 9。

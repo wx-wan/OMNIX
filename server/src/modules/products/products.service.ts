@@ -9,6 +9,7 @@ import { CreateProductDto } from "./dto/create-product.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";
 import { SubmitTaskProductsDto, TaskProductLineDto } from "./dto/product-master.dto";
 import { ChatterService } from "../chatter/chatter.service";
+import { nextRequirementNo } from "./product-number";
 
 /** 产品生命周期状态流转白名单（有限状态机）。 */
 export const PRODUCT_TRANSITIONS: Record<string, string[]> = {
@@ -321,27 +322,74 @@ export class ProductsService {
 
   private toTaskLine(row: TaskProductRow) {
     const extra = (row.processRequirements ?? {}) as Record<string, unknown>;
-    const snapshot = row.specs.find((s) => s.note === "task-form")?.payload;
+    const snapshot = (
+      row.specs.find((s) => s.note === "task-form")?.payload ??
+      extra.specs ??
+      {}
+    ) as Record<string, unknown>;
     const str = (key: string) =>
       typeof extra[key] === "string" ? (extra[key] as string) : undefined;
+    const snapStr = (key: string) =>
+      typeof snapshot[key] === "string" ? (snapshot[key] as string) : undefined;
+    const array = (key: string) =>
+      Array.isArray(extra[key]) ? (extra[key] as string[]) : [];
+    const snapArray = (key: string) =>
+      Array.isArray(snapshot[key])
+        ? (snapshot[key] as unknown[]).filter((item): item is string => typeof item === "string")
+        : [];
+    const imageList = (key: string, legacy?: string) => {
+      const fromExtra = array(key);
+      if (fromExtra.length) return fromExtra;
+      const fromSnapshot = snapArray(key);
+      if (fromSnapshot.length) return fromSnapshot;
+      return legacy ? [legacy] : [];
+    };
+    const size = (
+      extra.size && typeof extra.size === "object" ? extra.size : {}
+    ) as Record<string, unknown>;
+    const sizeStr = (key: string) =>
+      typeof size[key] === "string" ? (size[key] as string) : undefined;
     return {
       id: row.id,
       productId: row.productId ?? undefined,
       name: row.customerProductName ?? "",
       description: row.customRequirements ?? "",
+      categoryId: row.categoryId ?? undefined,
       category: str("category"),
+      customMode: str("customMode") ?? str("mode"),
+      modelNo: snapStr("modelNo"),
       mode: str("mode"),
+      processes: array("processes"),
       process: str("process"),
       audience: str("audience"),
       unit: str("unit"),
+      material: str("material"),
+      materialColor: str("materialColor"),
+      hardness: str("hardness"),
+      qualityRequirement: str("qualityRequirement"),
+      length: sizeStr("length"),
+      width: sizeStr("width"),
+      height: sizeStr("height"),
+      thickness: sizeStr("thickness"),
+      logoImage: str("logoImage") ?? snapStr("logoImage"),
+      logoImages: imageList("logoImages", str("logoImage") ?? snapStr("logoImage")),
+      logoNote: str("logoNote"),
+      accessoriesNote: str("accessoriesNote"),
+      similarImage: str("similarImage") ?? snapStr("similarImage"),
+      similarImages: imageList("similarImages", str("similarImage") ?? snapStr("similarImage")),
       quantity: row.demandQuantity ?? undefined,
       price: row.targetPrice == null ? undefined : Number(row.targetPrice),
       requirementNo: row.customerProductNo ?? undefined,
       deliveryDate: row.deliveryDate?.toISOString(),
+      demandImage: row.demandImage ?? snapStr("demandImage"),
+      demandImages: imageList("demandImages", row.demandImage ?? snapStr("demandImage")),
+      certificationType: snapStr("certificationType"),
+      certificationNote: snapStr("certificationNote"),
+      packagingMethod: snapStr("packagingMethod"),
+      packagingNote: snapStr("packagingNote"),
       specVersionId: row.specVersionId ?? undefined,
-      specs:
-        (snapshot as Record<string, unknown> | undefined) ??
-        (extra.specs as Record<string, unknown> | undefined),
+      specs: snapshot,
+      attachments: row.attachments,
     };
   }
 
@@ -354,7 +402,7 @@ export class ProductsService {
     if (!task) throw new NotFoundException(`Task ${taskId} not found`);
     const rows = await this.prisma.projectProduct.findMany({
       where: { sourceTaskId: taskId, deletedAt: null },
-      include: { specs: true },
+      include: { specs: true, attachments: { orderBy: { createdAt: "desc" } } },
       orderBy: { createdAt: "asc" },
     });
     return { items: rows.map((row) => this.toTaskLine(row)) };
@@ -375,7 +423,46 @@ export class ProductsService {
     const stageKey = task.sprintId || "requirement";
     const lines: TaskProductLineDto[] = dto.items ?? [];
 
+    // 行状态随表单意图落库；任务状态统一由前端公共方法在保存成功后写入。
+    // 缺省按暂存处理，兼容尚未传 intent 的旧调用。
+    const intent = dto.intent ?? "draft";
+    const rowStatus = intent === "completed" ? "active" : "draft";
+    const project = await this.prisma.project.findUnique({
+      where: { id: task.projectId },
+      select: { customerId: true },
+    });
+    const customerId = project?.customerId ?? null;
+
+    const submittedNos = lines
+      .map((line) => line.requirementNo?.trim())
+      .filter((value): value is string => !!value);
+    if (new Set(submittedNos).size !== submittedNos.length) {
+      throw new BadRequestException("同一批次内客户产品编号不能重复");
+    }
+
     for (const line of lines) {
+      if (line.categoryId) {
+        const category = await this.prisma.productCategory.findUnique({
+          where: { id: line.categoryId },
+          select: { id: true, active: true },
+        });
+        if (!category || !category.active) {
+          throw new BadRequestException("产品分类不存在或已停用");
+        }
+      }
+      const no = line.requirementNo?.trim();
+      if (customerId && no) {
+        const dup = await this.prisma.projectProduct.findFirst({
+          where: {
+            customerId,
+            customerProductNo: no,
+            deletedAt: null,
+            ...(line.id ? { id: { not: line.id } } : {}),
+          },
+          select: { id: true },
+        });
+        if (dup) throw new BadRequestException(`客户产品编号 ${no} 在该客户下已存在`);
+      }
       if (line.productId) {
         const p = await this.prisma.product.findUnique({
           where: { id: line.productId },
@@ -417,25 +504,80 @@ export class ProductsService {
       }
 
       for (const line of lines) {
+        // 需求编号由服务端生成；已有行保留原编号，不随表单覆盖。
+        let customerProductNo = line.requirementNo?.trim() || null;
+        if (line.id && existingIds.has(line.id)) {
+          const previous = await tx.projectProduct.findUnique({
+            where: { id: line.id },
+            select: { customerProductNo: true },
+          });
+          customerProductNo = previous?.customerProductNo ?? customerProductNo;
+        } else {
+          customerProductNo = await nextRequirementNo(tx);
+        }
+
+        const category = line.categoryId
+          ? await tx.productCategory.findUnique({
+              where: { id: line.categoryId },
+              select: { name: true },
+            })
+          : null;
+        const requirements = (line.processRequirements ?? {}) as Record<string, unknown>;
+        const reqStr = (key: string) =>
+          typeof requirements[key] === "string" ? (requirements[key] as string) : null;
+        const reqSize = (
+          requirements.size && typeof requirements.size === "object" ? requirements.size : {}
+        ) as Record<string, unknown>;
+        const reqSizeStr = (key: string) =>
+          typeof reqSize[key] === "string" ? (reqSize[key] as string) : null;
+        const reqArray = (key: string) =>
+          Array.isArray(requirements[key])
+            ? (requirements[key] as unknown[]).filter((item): item is string => typeof item === "string")
+            : [];
         const extra = {
+          categoryId: line.categoryId ?? null,
+          categoryName: category?.name ?? line.category ?? null,
           category: line.category ?? null,
+          customMode: line.customMode ?? null,
           mode: line.mode ?? null,
+          modelNo: line.modelNo ?? null,
+          processes: line.processes ?? [],
           process: line.process ?? null,
           audience: line.audience ?? null,
           unit: line.unit ?? null,
-          specs: line.specs ?? null,
+          material: reqStr("material"),
+          materialColor: reqStr("materialColor"),
+          hardness: reqStr("hardness"),
+          qualityRequirement: reqStr("qualityRequirement"),
+          size: {
+            length: reqSizeStr("length"),
+            width: reqSizeStr("width"),
+            height: reqSizeStr("height"),
+            thickness: reqSizeStr("thickness"),
+          },
+          logoImage: reqStr("logoImage") ?? reqArray("logoImages")[0] ?? null,
+          logoImages: reqArray("logoImages"),
+          logoNote: reqStr("logoNote"),
+          accessoriesNote: reqStr("accessoriesNote"),
+          similarImage: reqStr("similarImage") ?? reqArray("similarImages")[0] ?? null,
+          similarImages: reqArray("similarImages"),
+          demandImage: reqStr("demandImage") ?? reqArray("demandImages")[0] ?? null,
+          demandImages: reqArray("demandImages"),
         };
         const fields = {
           productId: line.productId ?? null,
+          categoryId: line.categoryId ?? null,
+          customerId,
           customerProductName: line.name,
-          customerProductNo: line.requirementNo ?? null,
+          customerProductNo,
+          demandImage: line.demandImage ?? reqArray("demandImages")[0] ?? null,
           specVersionId: line.specVersionId ?? null,
           processRequirements: extra as Prisma.InputJsonValue,
           demandQuantity: line.quantity ?? null,
           targetPrice: line.price ?? null,
           deliveryDate: line.deliveryDate ? new Date(line.deliveryDate) : null,
           customRequirements: line.description ?? null,
-          status: "draft",
+          status: rowStatus,
           deletedAt: null,
         };
 
@@ -459,7 +601,17 @@ export class ProductsService {
         }
 
         const payload = JSON.parse(
-          JSON.stringify({ ...line, projectId: task.projectId, stageKey }),
+          JSON.stringify({
+            ...line,
+            projectId: task.projectId,
+            stageKey,
+            requirementNo: customerProductNo,
+            certificationType: line.certificationType ?? null,
+            certificationNote: line.certificationNote ?? null,
+            packagingMethod: line.packagingMethod ?? null,
+            packagingNote: line.packagingNote ?? null,
+            modelNo: line.modelNo ?? null,
+          }),
         ) as Prisma.InputJsonValue;
         const snapshot = await tx.projectProductSpec.findFirst({
           where: { projectProductId, note: "task-form" },
@@ -476,19 +628,39 @@ export class ProductsService {
           });
         }
 
+        await tx.projectProductAttachment.deleteMany({
+          where: { projectProductId },
+        });
+        for (const file of line.attachments ?? []) {
+          await tx.projectProductAttachment.create({
+            data: {
+              projectProductId,
+              fileType: file.fileType,
+              name: file.name,
+              url: file.url,
+              version: file.version ?? null,
+              remark: file.remark ?? null,
+              uploadedById: actorId ?? null,
+            },
+          });
+        }
+
         const row = await tx.projectProduct.findUnique({
           where: { id: projectProductId },
-          include: { specs: true },
+          include: {
+            specs: true,
+            attachments: { orderBy: { createdAt: "desc" } },
+          },
         });
         if (row) result.push(row);
       }
+
     });
 
-    void actorId;
     return { items: result.map((row) => this.toTaskLine(row)) };
   }
 }
 
 type TaskProductRow = Prisma.ProjectProductGetPayload<{
-  include: { specs: true };
+  include: { specs: true; attachments: true };
 }>;

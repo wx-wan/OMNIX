@@ -1,5 +1,15 @@
 import { useTranslation } from "react-i18next";
-import { Check, ChevronDown } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Circle,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  CircleDotDashed,
+  CircleX,
+  type LucideIcon,
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,6 +54,19 @@ export const ISSUE_STATUS_LABEL: Record<string, string> = {
   closed: "Closed",
 };
 
+/** 任务/问题状态视觉：列表行首图标与只读状态胶囊共用一套既有色板。 */
+export const ITEM_STATUS_VISUAL: Record<string, { icon: LucideIcon; color: string; badge: string }> = {
+  backlog: { icon: CircleDashed, color: "text-amber-500", badge: "bg-amber-500/10 text-amber-500" },
+  todo: { icon: Circle, color: "text-sky-500", badge: "bg-sky-500/10 text-sky-500" },
+  in_progress: { icon: CircleDot, color: "text-blue-500", badge: "bg-blue-500/10 text-blue-500" },
+  review: { icon: CircleDotDashed, color: "text-orange-500", badge: "bg-orange-500/10 text-orange-500" },
+  done: { icon: CircleCheck, color: "text-teal-500", badge: "bg-teal-500/10 text-teal-500" },
+  closed: { icon: CircleX, color: "text-red-500", badge: "bg-red-500/10 text-red-500" },
+};
+
+export const itemStatusVisual = (status?: string | null) =>
+  ITEM_STATUS_VISUAL[status ?? ""] ?? ITEM_STATUS_VISUAL.todo;
+
 export function ItemStatusMenu({
   value,
   onChange,
@@ -75,6 +98,30 @@ export function ItemStatusMenu({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** 只读状态胶囊：系统自动推进的状态不呈现输入框形态。 */
+export function ItemStatusValue({
+  value,
+  labelMap = STATUS_LABEL,
+}: {
+  value: string;
+  labelMap?: Record<string, string>;
+}) {
+  const { t } = useTranslation();
+  const visual = itemStatusVisual(value);
+  const Icon = visual.icon;
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 w-fit shrink-0 items-center gap-1.5 rounded-4xl px-2 text-xs font-medium whitespace-nowrap",
+        visual.badge,
+      )}
+    >
+      <Icon className="size-3.5" />
+      {t(labelMap[value] ?? "Todo")}
+    </span>
   );
 }
 

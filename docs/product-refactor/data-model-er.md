@@ -21,7 +21,9 @@
 | `project_products` | 项目 ↔ 产品多对多关联 | `product_id → products.id`（SET NULL） |
 | `project_product_specs` | 项目侧规格快照（不覆盖主档） | `project_product_id → project_products.id`（CASCADE） |
 | `project_product_processes` | 项目侧工艺要求 | `project_product_id → project_products.id`（CASCADE） |
+| `project_product_attachments` | 需求阶段文件统一附件（8 类 file_type） | `project_product_id → project_products.id`（CASCADE） |
 | `product_no_counters` | 按月产品编号计数器 | 无 FK，`period` 唯一 |
+| `requirement_no_counters` | 按月需求编号计数器 | 无 FK，`period` 唯一 |
 | `product_artifacts` | 二期旧阶段产物快照（保留兼容） | `product_id → products.id` |
 
 > `project_products.project_id` 是字符串外键（指向 `projects.id`），未建 Prisma 关系；由服务端校验存在性。
@@ -45,6 +47,7 @@ erDiagram
     PRODUCT_SPEC_VERSIONS ||--o{ PRODUCT_PACKAGES : "specVersionId"
     PROJECT_PRODUCTS ||--o{ PROJECT_PRODUCT_SPECS : "specs"
     PROJECT_PRODUCTS ||--o{ PROJECT_PRODUCT_PROCESSES : "processes"
+    PROJECT_PRODUCTS ||--o{ PROJECT_PRODUCT_ATTACHMENTS : "requirement files"
     PROJECT_PRODUCTS }o--|| PROJECTS : "projectId"
     PROJECT_PRODUCTS }o--o| PRODUCT_SPEC_VERSIONS : "specVersionId"
 
@@ -92,6 +95,8 @@ erDiagram
 | 类型 | 数量 | 要点 |
 |---|---:|---|
 | 新增索引 | 25 | Prisma 生成 22 + 手写 3 |
+| 需求 V2 新增 | 4 | `project_products.category_id` / `customer_id` 索引 + `(customer_id, customer_product_no)` 普通索引 + 部分唯一索引（未软删且编号非空） |
+| 需求 V2 新表 | 1 | `project_product_attachments`（需求文件统一附件） |
 | 部分唯一索引 | 1 | `product_images_one_primary_per_product_key`：每产品仅一张主图 |
 | 唯一索引 | 4 | `product_no`、`project_products(project_id,product_id)`、`project_product_processes(project_product_id,process_key)`、`project_no_counters.period` 等 |
 | GIN 索引 | 2 | `products_processes_idx` / `products_tags_idx`，schema 已用 `@@index(type: Gin)` 声明，命名与 Prisma 对齐 |

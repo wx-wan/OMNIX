@@ -270,6 +270,7 @@ Omnix 是线上参考 demo 的 1:1 复刻，不是一次视觉再创作。视觉
 - **Do** 用 `className` 覆盖尺寸/配色差异，用 `cn()` 合并，保留组件默认行为。
 - **Do** 按取证沿用字号、间距、圆角、状态色；新增字段放进既有对应区块，几何与相邻行一致。
 - **Do** 中英词条成对；所有可点击元素 `cursor-pointer`；hover 用颜色/透明度过渡，不造成布局位移。
+- **Do** `Autocomplete` / `Combobox` 的输入框必须带 `cn-input`，与同表单内 `Input` 的高度、圆角、边框和 focus ring 保持一致；聚焦时不得额外加深边框或画出更粗/更圆的轮廓。
 - **Do** 验收 `tsc` / `lint` 0 error、浏览器逐项 diff、0 pageerror，并覆盖 boxed/full 与多视口。
 - **Do** 线上站点暂停时用归档截图 / 官网 preview 继续取证，并如实登记 `needs_reverify`。
 

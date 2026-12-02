@@ -6,7 +6,9 @@ import {
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ProductMasterService } from "./product-master.service";
+import { nextRequirementNo } from "./product-number";
 import {
+  CreateProjectProductAttachmentDto,
   CreateProjectProductDto,
   CreateProjectProductSpecDto,
   PromoteProjectProductDto,
@@ -18,6 +20,7 @@ export type ProjectProductFilters = {
   projectId?: string;
   productId?: string;
   sourceTaskId?: string;
+  categoryId?: string;
   status?: string;
   includeRemoved?: boolean;
 };
@@ -38,6 +41,7 @@ const include = {
     },
   },
   specVersion: { select: { id: true, versionNo: true, isCurrent: true } },
+  attachments: { orderBy: { createdAt: "desc" } },
 } satisfies Prisma.ProjectProductInclude;
 
 const decorate = <T extends { targetPrice: unknown }>(row: T) => ({
@@ -55,9 +59,39 @@ export class ProjectProductsService {
   private async assertProject(projectId: string) {
     const p = await this.prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true },
+      select: { id: true, customerId: true },
     });
     if (!p) throw new BadRequestException(`项目 ${projectId} 不存在`);
+    return p;
+  }
+
+  private async assertCategory(categoryId?: string) {
+    if (!categoryId) return;
+    const c = await this.prisma.productCategory.findUnique({
+      where: { id: categoryId },
+      select: { id: true, active: true },
+    });
+    if (!c || !c.active) throw new BadRequestException("产品分类不存在或已停用");
+  }
+
+  /** 客户产品编号按客户去重；项目无客户或编号为空时跳过。 */
+  private async assertCustomerProductNo(
+    customerId: string | null | undefined,
+    customerProductNo: string | null | undefined,
+    exceptId?: string,
+  ) {
+    const no = customerProductNo?.trim();
+    if (!customerId || !no) return;
+    const dup = await this.prisma.projectProduct.findFirst({
+      where: {
+        customerId,
+        customerProductNo: no,
+        deletedAt: null,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (dup) throw new BadRequestException(`客户产品编号 ${no} 在该客户下已存在`);
   }
 
   private async assertProduct(productId: string) {
@@ -95,6 +129,7 @@ export class ProjectProductsService {
       ...(filters.projectId ? { projectId: filters.projectId } : {}),
       ...(filters.productId ? { productId: filters.productId } : {}),
       ...(filters.sourceTaskId ? { sourceTaskId: filters.sourceTaskId } : {}),
+      ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
       ...(filters.status ? { status: filters.status } : {}),
     };
     const rows = await this.prisma.projectProduct.findMany({
@@ -119,7 +154,9 @@ export class ProjectProductsService {
   }
 
   async create(dto: CreateProjectProductDto, actorId?: string) {
-    await this.assertProject(dto.projectId);
+    const project = await this.assertProject(dto.projectId);
+    await this.assertCategory(dto.categoryId);
+    await this.assertCustomerProductNo(project.customerId, dto.customerProductNo);
     if (dto.productId) await this.assertProduct(dto.productId);
     if (dto.specVersionId) {
       if (!dto.productId) {
@@ -130,12 +167,17 @@ export class ProjectProductsService {
     if (dto.productId) {
       await this.assertNoDuplicate(dto.projectId, dto.productId);
     }
+    // 需求编号服务端自增；兼容旧调用方显式传入的编号。
+    const customerProductNo =
+      dto.customerProductNo?.trim() || (await nextRequirementNo(this.prisma));
     const created = await this.prisma.projectProduct.create({
       data: {
         projectId: dto.projectId,
         productId: dto.productId ?? null,
+        categoryId: dto.categoryId ?? null,
+        customerId: project.customerId ?? null,
         customerProductName: dto.customerProductName ?? null,
-        customerProductNo: dto.customerProductNo ?? null,
+        customerProductNo,
         demandImage: dto.demandImage ?? null,
         specVersionId: dto.specVersionId ?? null,
         processRequirements: (dto.processRequirements ?? {}) as Prisma.InputJsonValue,
@@ -166,6 +208,10 @@ export class ProjectProductsService {
     const existing = await this.prisma.projectProduct.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException(`ProjectProduct ${id} not found`);
     const effectiveProductId = dto.productId ?? existing.productId;
+    await this.assertCategory(dto.categoryId);
+    if (dto.customerProductNo !== undefined) {
+      await this.assertCustomerProductNo(existing.customerId, dto.customerProductNo, id);
+    }
     if (dto.productId) await this.assertProduct(dto.productId);
     if (dto.specVersionId) {
       if (!effectiveProductId) {
@@ -178,6 +224,7 @@ export class ProjectProductsService {
     }
     const data: Prisma.ProjectProductUncheckedUpdateInput = {
       ...(dto.productId !== undefined ? { productId: dto.productId } : {}),
+      ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
       ...(dto.customerProductName !== undefined
         ? { customerProductName: dto.customerProductName }
         : {}),
@@ -292,6 +339,43 @@ export class ProjectProductsService {
         orderBy: { processKey: "asc" },
       });
     });
+  }
+
+  async listAttachments(id: string) {
+    await this.getOne(id);
+    return this.prisma.projectProductAttachment.findMany({
+      where: { projectProductId: id },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async addAttachment(
+    id: string,
+    dto: CreateProjectProductAttachmentDto,
+    actorId?: string,
+  ) {
+    await this.getOne(id);
+    return this.prisma.projectProductAttachment.create({
+      data: {
+        projectProductId: id,
+        fileType: dto.fileType,
+        name: dto.name,
+        url: dto.url,
+        version: dto.version ?? null,
+        remark: dto.remark ?? null,
+        uploadedById: actorId ?? null,
+      },
+    });
+  }
+
+  async deleteAttachment(id: string, attachmentId: string) {
+    const row = await this.prisma.projectProductAttachment.findFirst({
+      where: { id: attachmentId, projectProductId: id },
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException(`Attachment ${attachmentId} not found`);
+    await this.prisma.projectProductAttachment.delete({ where: { id: attachmentId } });
+    return { ok: true };
   }
 
   /** 项目产品沉淀为全局主档，并把已有项目关联指向新主档。 */

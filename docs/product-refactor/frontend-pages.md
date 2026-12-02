@@ -81,6 +81,22 @@ A–H 8 段：基本信息、分类维度、产品规格（含分类 `specTempla
 
 ---
 
+## 4b. 产品需求梳理表单 V2 `views/workspace/product-requirement-form.tsx`
+
+按 2026-11-24 用户 10 项决策重写：
+- 必填：需求名称、工艺方向（原子多选）、需求数量、单位、目标单价、交期；客户具体要求可选。
+- 品类走后端分类树 Select；定制模式 / 受众走枚举 Select；认证与包装为「固定枚举 + 补充说明」。
+- 「引用产品」与「需求名称」已合并为一个 `components/ui/autocomplete.tsx` 输入：按产品名称/描述模糊匹配产品库；选中产品即引用主档，自由输入即新建需求名称。
+- 需求阶段已删除「产品型号」「认证类型」「认证补充说明」；型号仅保留主档，认证留到设计/打样阶段。
+- 布局为 **Repeater 卡片式**（1:1 复刻 shadcn Form 06 Repeater 结构）：每条需求一张 `Card`，卡片头部为「需求 N」+ 引用状态 + 删除按钮，卡片内字段两/三列网格纵向排布，消除横向滚动。
+- 卡片内字段分组：需求名称/引用产品（全宽，含「应用主档字段」）、定制模式·受众·品类、工艺方向（全宽 shadcn `checkbox-14` 多选胶囊）、包装方式·包装补充说明、数量·单位·目标单价·交期、需求参考图·需求文件、备注（全宽）。
+- 「应用主档字段」按钮由用户主动发起覆盖，不自动改写需求字段。
+- UI 走 shadcn dashboard 风格：卡片 `ring-1 ring-foreground/10`、表头 `border-b`、`checkbox-14` 多选胶囊、紧凑上传按钮、统一组件高度。
+- 工艺方向组件已替换为 shadcn block `components/shadcn-dashboard/checkbox/checkbox-14.tsx`（受控 props：items/value/onChange/label），保留 1:1 视觉与 Clear all / filters applied 计数。
+- 工艺方向收敛为 4 个原子项：搪胶 `vinyl` / 注塑 `injection` / 滴胶 `drip_glue` / 硅胶 `silicone`；喷涂、移印、UV 已移除。
+- 需求参考图和需求文件控件已替换为 shadcn block `components/shadcn-dashboard/file-upload/file-upload-01.tsx`：拖放/点击上传、motion 空态与文件卡片、已上传文件回填与删除；上传仍走 `POST /api/upload`，需求文件写入 `project_product_attachments`。
+- 客户产品编号在同批次内及同客户跨项目去重，错误由后端 400 返回并在 toast 展示。
+
 ## 5. 前端 API 层
 
 `client/src/api/products/product-master.ts` 提供类型、SWR keys/hooks 与 37 条新 API 封装；`product-task-form.ts`（二期）保持任务表单读写 `project_products`。

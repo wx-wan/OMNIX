@@ -37,7 +37,7 @@ function StepHeading({ number, title, subtitle, inline }: { number: string; titl
 function Field({ id, label, placeholder, value, onChange }: { id: string; label: string; placeholder?: string; value: string; onChange: (value: string) => void }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-2 block text-xs font-medium text-foreground">{label}</label>
+      <label htmlFor={id} className="mb-2 block text-sm font-medium text-foreground">{label}</label>
       <Input id={id} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
     </div>
   );
@@ -85,7 +85,7 @@ export function CustomerFormFields({
         <div className={inline ? "mt-4 space-y-5" : "ml-14 mt-6 space-y-5"}>
           <div className={inline ? "grid gap-5 sm:grid-cols-2" : "grid grid-cols-2 gap-5"}>
             <div>
-              <label htmlFor="company-name" className="mb-2 block text-xs font-medium text-foreground">{t("Company name")}</label>
+              <label htmlFor="company-name" className="mb-2 block text-sm font-medium text-foreground">{t("Company name")}</label>
               <CompanyAutocomplete
                 value={form.name}
                 openOnFocus={false}
@@ -101,7 +101,7 @@ export function CustomerFormFields({
               />
             </div>
             <div>
-              <label htmlFor="company-country" className="mb-2 block text-xs font-medium text-foreground">{t("Country or Region")}</label>
+              <label htmlFor="company-country" className="mb-2 block text-sm font-medium text-foreground">{t("Country or Region")}</label>
               <CountrySelect
                 id="company-country"
                 value={form.country}
@@ -112,7 +112,7 @@ export function CustomerFormFields({
           </div>
           <div className={inline ? "grid gap-5 sm:grid-cols-2" : "grid grid-cols-2 gap-5"}>
             <div>
-              <label htmlFor="company-type" className="mb-2 block text-xs font-medium text-foreground">{t("Customer type")}</label>
+              <label htmlFor="company-type" className="mb-2 block text-sm font-medium text-foreground">{t("Customer type")}</label>
               <CustomerTypeSelect
                 id="company-type"
                 value={form.customerType}
@@ -121,7 +121,7 @@ export function CustomerFormFields({
               />
             </div>
             <div>
-              <label htmlFor="company-source" className="mb-2 block text-xs font-medium text-foreground">{t("Customer source")}</label>
+              <label htmlFor="company-source" className="mb-2 block text-sm font-medium text-foreground">{t("Customer source")}</label>
               <CustomerSourceSelect
                 id="company-source"
                 value={form.source}

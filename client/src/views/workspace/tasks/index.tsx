@@ -58,7 +58,7 @@ import {
 import {
   ItemAssigneeMenu,
   ItemPriorityMenu,
-  ItemStatusMenu,
+  ItemStatusValue,
   STATUS_ORDER,
 } from "../item-fields";
 
@@ -394,6 +394,7 @@ export default function TasksPage({
                           <td className="w-10 p-2 px-3 py-3 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0">
                             <Checkbox
                               checked={task.status === "done" || task.status === "closed"}
+                              disabled
                               onCheckedChange={() =>
                                 updateTask(task.id, {
                                   status:
@@ -489,10 +490,7 @@ export default function TasksPage({
                             />
                           </td>
                           <td className="p-2 px-3 py-3 align-middle whitespace-nowrap">
-                            <ItemStatusMenu
-                              value={task.status}
-                              onChange={(status) => updateTask(task.id, { status })}
-                            />
+                            <ItemStatusValue value={task.status} />
                           </td>
                           <td className="p-2 px-3 py-3 align-middle whitespace-nowrap">
                             <ItemAssigneeMenu

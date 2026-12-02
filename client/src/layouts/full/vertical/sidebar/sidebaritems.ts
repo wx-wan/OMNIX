@@ -48,10 +48,12 @@ import {
   MessageCircle,
   Package,
   Receipt,
+  ReceiptText,
   ShoppingBag,
   Sparkles,
   UserCircle,
   Users,
+  Wallet,
 } from "lucide-react"
 
 /**
@@ -148,6 +150,20 @@ const SidebarContent: MenuItem[] = [
         isPro: true,
       },
       {
+        id: uniqueId(),
+        name: "Quotations",
+        icon: ReceiptText,
+        url: "/apps/quotations",
+        isPro: true,
+      },
+      {
+        id: uniqueId(),
+        name: "Expenses",
+        icon: Wallet,
+        url: "/apps/expenses",
+        isPro: true,
+      },
+      {
         name: "Requirements",
         id: uniqueId(),
         icon: Receipt,
@@ -158,7 +174,7 @@ const SidebarContent: MenuItem[] = [
             url: "/apps/invoice/edit/2611001",
           },
           { id: uniqueId(), name: "Requirement", url: "/apps/requirements/requirement" },
-          { id: uniqueId(), name: "Quotation", url: "/apps/requirements/quotation" },
+          { id: uniqueId(), name: "Quotation", url: "/apps/quotations" },
           { id: uniqueId(), name: "Sample", url: "/apps/requirements/sample" },
           { id: uniqueId(), name: "Order", url: "/apps/requirements/order" },
           { id: uniqueId(), name: "Expense", url: "/apps/requirements/expense" },
@@ -263,13 +279,19 @@ const SidebarContent: MenuItem[] = [
   },
 ];
 
-/** 应用模块逐期开放：一期 Customers、二期 Products，其余 Apps 项继续隐藏。 */
+/** 应用模块逐期开放：一期 Customers、二期 Products、报价，其余 Apps 项继续隐藏。 */
 export default SidebarContent.map((section) =>
   section.heading === "Apps"
     ? {
         ...section,
         items: (section.items ?? [])
-          .filter((item) => item.name === "Customers" || item.name === "Products")
+          .filter(
+            (item) =>
+              item.name === "Customers" ||
+              item.name === "Products" ||
+              item.name === "Quotations" ||
+              item.name === "Expenses",
+          )
           .map((item) => ({ ...item, isPro: false })),
       }
     : section,

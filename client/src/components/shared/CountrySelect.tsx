@@ -114,7 +114,7 @@ export function CountrySelect({
           showClear
           showTrigger
           onFocus={mode === "select" ? () => setOpen(true) : undefined}
-          className={selected ? "ps-10" : undefined}
+          className={selected ? "ps-10!" : undefined}
         />
         {selected ? (
           <span className="pointer-events-none absolute start-3 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center overflow-hidden rounded-full bg-muted">

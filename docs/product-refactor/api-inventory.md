@@ -87,6 +87,11 @@
 | GET | `/project-products/:id/processes` | 项目工艺要求 |
 | PUT | `/project-products/:id/processes` | upsert 项目工艺要求 |
 | POST | `/project-products/:id/promote` | 沉淀为全局主档并回指关联 |
+| GET | `/project-products/:id/attachments` | 需求文件列表（V2） |
+| POST | `/project-products/:id/attachments` | 新增需求文件（V2） |
+| DELETE | `/project-products/:id/attachments/:attachmentId` | 删除需求文件（V2） |
+
+`GET /project-products` 新增 `?categoryId=` 过滤（V2）。
 
 ---
 

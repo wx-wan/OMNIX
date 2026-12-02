@@ -15,3 +15,18 @@ export async function nextProductNo(tx: Prisma.TransactionClient): Promise<strin
   });
   return `P${period}${String(counter.nextNo).padStart(4, "0")}`;
 }
+
+/**
+ * 原子生成需求编号 REQ{yyyyMM}{4位序号}。
+ * 计数器表 requirement_no_counters 按 period 行级 UPSERT，保证并发提交不重号。
+ */
+export async function nextRequirementNo(tx: Prisma.TransactionClient): Promise<string> {
+  const now = new Date();
+  const period = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const counter = await tx.requirementNoCounter.upsert({
+    where: { period },
+    create: { period, nextNo: 1 },
+    update: { nextNo: { increment: 1 } },
+  });
+  return `REQ${period}${String(counter.nextNo).padStart(4, "0")}`;
+}

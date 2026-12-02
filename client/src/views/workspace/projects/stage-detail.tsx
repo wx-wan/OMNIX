@@ -241,9 +241,6 @@ export default function StageDetailPage() {
     }
   };
 
-  const handleStatus = (taskId: string, status: string) => {
-    void updateTask(taskId, { status }).then(() => toast.success(t("Saved successfully")));
-  };
   /** 事项标题跳转统一详情页：/issues/:id?kind=task|issue。 */
   const openItem = (kind: "task" | "issue", itemId: string) =>
     navigate(`/issues/${itemId}?kind=${kind}`);
@@ -333,7 +330,6 @@ export default function StageDetailPage() {
       <div className="flex w-full flex-col gap-6 lg:flex-row lg:items-start">
         <ItemsTable
           groups={tableGroups}
-          onStatus={(row, status) => handleStatus(row.id, status)}
           onPriority={(row, priority) =>
             void (row.kind === "issue"
               ? updateIssue(row.id, { priority })

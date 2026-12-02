@@ -130,7 +130,7 @@ export function CustomerSourceSelect({
           showTrigger
           showClear
           onFocus={() => setOpen(true)}
-          className={selected ? "ps-10" : undefined}
+          className={selected ? "ps-10!" : undefined}
         />
         {selected ? (
           <span className="pointer-events-none absolute start-3 top-1/2 z-10 -translate-y-1/2">

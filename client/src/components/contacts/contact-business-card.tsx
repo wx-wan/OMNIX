@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/** 名片一侧的文件信息：文件 ID / 原图 / 缩略图 / 原始文件名。 */
+/** 单图文件信息：文件 ID / 原图 / 缩略图 / 原始文件名。 */
 export type BusinessCardFile = {
   id: string;
   url: string;
@@ -60,14 +60,16 @@ const sideLabelKey = (side: Side) =>
   side === "front" ? "Business card front" : "Business card back";
 
 function CardSide({
-  side,
+  labelKey,
+  aspect,
   file,
   onFile,
   onView,
   onRequestRemove,
   disabled,
 }: {
-  side: Side;
+  labelKey: string;
+  aspect?: string;
   file: BusinessCardFile | null;
   onFile: (file: BusinessCardFile) => void;
   onView: () => void;
@@ -142,7 +144,7 @@ function CardSide({
         {...handlers}
         role="button"
         tabIndex={disabled ? -1 : 0}
-        aria-label={t(sideLabelKey(side))}
+        aria-label={t(labelKey)}
         onClick={openPicker}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -151,7 +153,8 @@ function CardSide({
           }
         }}
         className={cn(
-          "group relative flex aspect-[1.586/1] w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-border bg-muted/20 transition-colors",
+          "group relative flex w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-border bg-muted/20 transition-colors",
+          aspect ?? "aspect-[1.586/1]",
           "hover:border-foreground/30 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           isDragging && "border-foreground/40 bg-muted/40",
           isDragReject && "border-destructive",
@@ -167,14 +170,14 @@ function CardSide({
           ) : (
             <img
               src={file.thumbnailUrl || file.url}
-              alt={t(sideLabelKey(side))}
+              alt={t(labelKey)}
               className="size-full object-cover"
             />
           )
         ) : (
           <span className="flex flex-col items-center gap-2 text-muted-foreground">
             <ImagePlus className="size-6" />
-            <span className="text-sm">{t(sideLabelKey(side))}</span>
+            <span className="text-sm">{t(labelKey)}</span>
           </span>
         )}
 
@@ -245,6 +248,47 @@ function CardSide({
   );
 }
 
+/** 单图字段：点击或拖拽上传，悬停查看大图、移除，点击已有图片可替换。 */
+export function ImageUploadField({
+  value,
+  onChange,
+  labelKey,
+  aspect,
+  className,
+  disabled = false,
+}: {
+  value?: BusinessCardFile | null;
+  onChange: (file: BusinessCardFile | null) => void;
+  labelKey: string;
+  aspect?: string;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const [viewing, setViewing] = useState(false);
+
+  return (
+    <div className={className}>
+      <CardSide
+        labelKey={labelKey}
+        aspect={aspect}
+        file={value ?? null}
+        onFile={(file) => onChange(file)}
+        onView={() => setViewing(true)}
+        onRequestRemove={() => onChange(null)}
+        disabled={disabled}
+      />
+      <Lightbox
+        open={viewing}
+        close={() => setViewing(false)}
+        slides={value ? [{ src: value.url, alt: value.filename }] : []}
+        plugins={[Zoom]}
+        zoom={{ maxZoomPixelRatio: 4 }}
+        controller={{ closeOnBackdropClick: true }}
+      />
+    </div>
+  );
+}
+
 /** 联系人名片：正反面上传、预览、替换、移除与高清全屏查看。与联系人表单解耦。 */
 export function ContactBusinessCard({ value, onChange, disabled = false, className }: Props) {
   const { t } = useTranslation();
@@ -268,7 +312,7 @@ export function ContactBusinessCard({ value, onChange, disabled = false, classNa
       {sides.map((side) => (
         <CardSide
           key={side}
-          side={side}
+          labelKey={sideLabelKey(side)}
           file={value?.[side] ?? null}
           onFile={(file) => setSide(side, file)}
           onView={() => {

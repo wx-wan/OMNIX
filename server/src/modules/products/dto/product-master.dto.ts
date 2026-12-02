@@ -15,7 +15,7 @@ import {
 
 /** 原子工艺白名单：组合工艺由多个原子项表达，不建立组合码。 */
 export const PRODUCT_PROCESS_KEYS = [
-  "vinyl", "injection", "silicone", "spray", "pad_print", "uv",
+  "vinyl", "injection", "drip_glue", "silicone",
 ] as const;
 export const PRODUCT_CUSTOM_MODES = ["deep_custom", "light_custom", "stock"] as const;
 export const PRODUCT_SOURCES = ["self", "customer", "supplier", "existing"] as const;
@@ -24,6 +24,15 @@ export const PRODUCT_ACTIVE_STATUSES = ["draft", "enabled", "disabled"] as const
 export const PRODUCT_ATTACHMENT_TYPES = [
   "design", "3d", "2d", "color", "process", "quality", "packaging", "other",
 ] as const;
+
+/** 需求阶段固定枚举（配合自由文本补充说明）。 */
+export const REQUIREMENT_CERTIFICATION_TYPES = [
+  "CE", "RoHS", "FCC", "EN71", "ASTM_F963", "OTHER",
+] as const;
+export const REQUIREMENT_PACKAGING_METHODS = [
+  "opp_bag", "color_box", "blister", "display_box", "bulk", "other",
+] as const;
+export const REQUIREMENT_UNITS = ["pcs", "set", "box"] as const;
 
 /** 产品图片：批量上传（前端先调 /api/upload，再把 url 提交）。 */
 export class ProductImageLineDto {
@@ -168,6 +177,23 @@ export class CreateProductAttachmentDto {
   remark?: string;
 }
 
+/** 需求阶段文件：与主档附件共用 8 类 file_type，但挂在 project_product 上。 */
+export class RequirementAttachmentLineDto {
+  @IsIn(PRODUCT_ATTACHMENT_TYPES)
+  fileType: string;
+
+  @IsString()
+  name: string;
+
+  @IsString()
+  url: string;
+
+  @IsOptional() @IsString() version?: string;
+  @IsOptional() @IsString() remark?: string;
+}
+
+export class CreateProjectProductAttachmentDto extends RequirementAttachmentLineDto {}
+
 /** 项目产品：可引用已有主档，也可先建需求产品（productId 为空）。 */
 export class CreateProjectProductDto {
   @IsString()
@@ -176,6 +202,10 @@ export class CreateProjectProductDto {
   @IsOptional()
   @IsString()
   productId?: string;
+
+  @IsOptional()
+  @IsString()
+  categoryId?: string;
 
   @IsOptional()
   @IsString()
@@ -228,6 +258,7 @@ export class CreateProjectProductDto {
 
 export class UpdateProjectProductDto {
   @IsOptional() @IsString() productId?: string;
+  @IsOptional() @IsString() categoryId?: string;
   @IsOptional() @IsString() customerProductName?: string;
   @IsOptional() @IsString() customerProductNo?: string;
   @IsOptional() @IsString() demandImage?: string;
@@ -245,26 +276,75 @@ export class UpdateProjectProductDto {
 export class TaskProductLineDto {
   @IsOptional() @IsString() id?: string;
   @IsOptional() @IsString() productId?: string;
+
+  /** 需求名称（客户口径），必填。 */
   @IsString() @IsNotEmpty() name: string;
+  /** 客户具体要求，可选。 */
   @IsOptional() @IsString() description?: string;
+
+  /** 后端分类树 id（写入 project_products.category_id）。 */
+  @IsOptional() @IsString() categoryId?: string;
+  /** 旧自由文本分类，保留兼容。 */
   @IsOptional() @IsString() category?: string;
+
+  /** 定制模式（需求阶段可选）。 */
+  @IsOptional() @IsIn(PRODUCT_CUSTOM_MODES) customMode?: string;
+  /** 引用主档时带入的型号，不在需求阶段手填。 */
+  @IsOptional() @IsString() modelNo?: string;
+  /** 旧 mode 兼容字段。 */
   @IsOptional() @IsString() mode?: string;
+
+  /** 原子工艺方向（只选方向，不填参数）。 */
+  @IsOptional() @IsArray() @IsIn(PRODUCT_PROCESS_KEYS, { each: true }) processes?: string[];
+  /** 旧单值工艺兼容字段。 */
   @IsOptional() @IsString() process?: string;
-  @IsOptional() @IsString() audience?: string;
-  @IsOptional() @IsString() unit?: string;
+
+  @IsOptional() @IsIn(PRODUCT_AUDIENCES) audience?: string;
+  @IsOptional() @IsIn(REQUIREMENT_UNITS) unit?: string;
   @IsOptional() @IsInt() quantity?: number;
   @IsOptional() @IsNumber() price?: number;
   @IsOptional() @IsString() requirementNo?: string;
   @IsOptional() @IsDateString() deliveryDate?: string;
+
+  /** 需求参考图，复用 POST /upload。 */
+  @IsOptional() @IsString() demandImage?: string;
+
+  /** 认证 / 包装：固定枚举 + 自由文本补充。 */
+  @IsOptional() @IsIn(REQUIREMENT_CERTIFICATION_TYPES) certificationType?: string;
+  @IsOptional() @IsString() certificationNote?: string;
+  @IsOptional() @IsIn(REQUIREMENT_PACKAGING_METHODS) packagingMethod?: string;
+  @IsOptional() @IsString() packagingNote?: string;
+
+  /** 需求阶段文件，统一进入 project_product_attachments。 */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RequirementAttachmentLineDto)
+  attachments?: RequirementAttachmentLineDto[];
+
   @IsOptional() @IsString() specVersionId?: string;
   @IsOptional() @IsObject() specs?: Record<string, unknown>;
+  /** 工艺要求（材质 / 原料颜色 / 硬度等）。 */
+  @IsOptional() @IsObject() processRequirements?: Record<string, unknown>;
 }
+
+/** 需求表单操作意图：由表单按钮驱动任务状态，用户不再手动改任务状态。 */
+export const REQUIREMENT_FORM_INTENTS = [
+  "draft",
+  "completed",
+  "skipped",
+  "cancelled",
+] as const;
 
 export class SubmitTaskProductsDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => TaskProductLineDto)
   items: TaskProductLineDto[];
+
+  /** 表单操作：暂存/完成/跳过/取消；缺省按暂存处理，兼容旧调用。 */
+  @IsOptional() @IsIn(REQUIREMENT_FORM_INTENTS)
+  intent?: (typeof REQUIREMENT_FORM_INTENTS)[number];
 }
 
 export class SetActiveStatusDto {

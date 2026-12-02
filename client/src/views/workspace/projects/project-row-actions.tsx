@@ -6,6 +6,7 @@ import {
   Check,
   CircleCheck,
   CircleDot,
+  CircleX,
   Copy,
   CopyPlus,
   ExternalLink,
@@ -44,6 +45,7 @@ export const STATUS_ITEMS = [
   { value: "active", label: "Active", icon: CircleDot, tone: "text-blue-500" },
   { value: "on_hold", label: "On hold", icon: PauseCircle, tone: "text-amber-500" },
   { value: "completed", label: "Completed", icon: CircleCheck, tone: "text-emerald-500" },
+  { value: "lost", label: "Lost", icon: CircleX, tone: "text-destructive" },
 ] as const;
 
 /** 由项目状态取行首 icon 与配色（未知状态回退到进行中蓝色）。 */

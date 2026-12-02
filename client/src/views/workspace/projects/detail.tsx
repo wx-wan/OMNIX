@@ -146,6 +146,7 @@ const STATUS_LABEL: Record<string, string> = {
   closed: "Closed",
   completed: "Completed",
   active: "Active",
+  lost: "Lost",
   planning: "Upcoming",
   online: "Online",
   away: "Away",
@@ -164,6 +165,7 @@ const STATUS_TONE_BADGE: Record<string, string> = {
   active: "bg-blue-500/10 text-blue-500",
   on_hold: "bg-amber-500/10 text-amber-500",
   completed: "bg-emerald-500/10 text-emerald-500",
+  lost: "bg-destructive/10 text-destructive",
 };
 
 /** 迭代子任务状态色：默认灰、完成绿、进行中蓝、逾期橙。 */
@@ -371,12 +373,7 @@ export default function ProjectDetailPage() {
     { key: "Activity", label: t("Activity"), icon: Activity },
   ];
 
-  const statusLabel =
-    project.status === "on_hold"
-      ? t("On hold")
-      : project.status === "completed"
-        ? t("Completed")
-        : t("Active");
+  const statusLabel = t(statusVisual(project.status).label);
 
   /** 七个 tab 各自的新建入口，统一走项目制 store 与 PmsSheet 表单。 */
   const addBar: { title: string; label: string; onAdd: () => void } | null = (() => {

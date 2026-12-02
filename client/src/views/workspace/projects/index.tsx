@@ -85,6 +85,7 @@ const STATUS_BADGE: Record<string, string> = {
   active: "bg-blue-500/10 text-blue-500",
   on_hold: "bg-amber-500/10 text-amber-500",
   completed: "bg-emerald-500/10 text-emerald-500",
+  lost: "bg-destructive/10 text-destructive",
 };
 /** 线上 PMS 表头加号展开的 Columns 菜单顺序；Completed 为锁定项。 */
 const COLUMN_MENU = ["Lead", "Members", "Progress", "Priority", "Created"];
@@ -136,7 +137,7 @@ export default function ProjectsPage() {
     const people = members ?? [];
     const POSITION_LABEL: Record<string, string> = {
       lead: "", // 负责人不按职位匹配，直接用项目负责人
-      design: "设计", art: "美工", operations: "运营",
+      business: "业务", design: "设计", art: "美工", operations: "运营",
       shipping: "出运", purchase: "采购", engineering: "工程对接人",
     };
     const byPosition = (role?: string) => {
@@ -218,9 +219,16 @@ export default function ProjectsPage() {
         }))
         .filter((g) => g.items.length);
     if (groupBy === "Status")
-      return ["active", "on_hold", "completed"]
+      return ["active", "on_hold", "completed", "lost"]
         .map((status) => ({
-          label: status === "on_hold" ? "On hold" : status === "active" ? "Active" : "Completed",
+          label:
+            status === "on_hold"
+              ? "On hold"
+              : status === "active"
+                ? "Active"
+                : status === "lost"
+                  ? "Lost"
+                  : "Completed",
           items: list.filter((p) => p.status === status),
         }))
         .filter((g) => g.items.length);
