@@ -14,9 +14,11 @@ import type { Request } from "express";
 import { MemberGuard } from "../auth/member.guard";
 import { SampleStageService } from "./sample-stage.service";
 import {
+  CreateDesignConfirmationDto,
   CreateDesignOrderDto,
   CreateSampleOrderDto,
   CreateSampleRequestDto,
+  UpdateDesignConfirmationDto,
   UpdateDesignOrderDto,
   UpdateSampleOrderDto,
   UpdateSampleRequestDto,
@@ -109,5 +111,33 @@ export class SampleStageController {
   @UseGuards(MemberGuard)
   updateSampleOrder(@Param("id") id: string, @Body() dto: UpdateSampleOrderDto) {
     return this.svc.updateSampleOrder(id, dto);
+  }
+
+  // —— 设计确认 ——
+  @Get("design-confirmations")
+  listDesignConfirmations(
+    @Query("projectId") projectId?: string,
+    @Query("sourceTaskId") sourceTaskId?: string,
+    @Query("projectProductId") projectProductId?: string,
+  ) {
+    return this.svc.listDesignConfirmations({ projectId, sourceTaskId, projectProductId });
+  }
+
+  @Get("design-confirmations/:id")
+  getDesignConfirmation(@Param("id") id: string) {
+    return this.svc.getDesignConfirmation(id);
+  }
+
+  @Post("design-confirmations")
+  @HttpCode(201)
+  @UseGuards(MemberGuard)
+  createDesignConfirmation(@Body() dto: CreateDesignConfirmationDto, @Req() req: AuthedRequest) {
+    return this.svc.createDesignConfirmation(dto, actor(req));
+  }
+
+  @Patch("design-confirmations/:id")
+  @UseGuards(MemberGuard)
+  updateDesignConfirmation(@Param("id") id: string, @Body() dto: UpdateDesignConfirmationDto) {
+    return this.svc.updateDesignConfirmation(id, dto);
   }
 }

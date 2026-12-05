@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDropzonePaste } from "@uploadcn/react";
 import { UploadCloud } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -35,12 +36,13 @@ export function ProductUploader({
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
-  const upload = async (list: FileList | null) => {
+  const upload = async (list: FileList | File[] | null) => {
     if (!list?.length) return;
     setUploading(true);
     try {
       const out: UploadedFile[] = [];
-      for (const file of Array.from(list)) {
+      const picked = multiple ? Array.from(list) : Array.from(list).slice(0, 1);
+      for (const file of picked) {
         const form = new FormData();
         form.append("file", file);
         const res = await fetch("/api/upload", { method: "POST", body: form });
@@ -63,9 +65,15 @@ export function ProductUploader({
     }
   };
 
+  const { handlers: pasteHandlers } = useDropzonePaste({
+    onPaste: (files) => void upload(files),
+    enabled: !uploading,
+  });
+
   if (compact) {
     return (
       <label
+        {...pasteHandlers}
         title={t("Click to upload")}
         className={cn(
           "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-ring hover:bg-muted/40 hover:text-foreground",
@@ -88,6 +96,7 @@ export function ProductUploader({
 
   return (
     <label
+      {...pasteHandlers}
       className={cn(
         "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-6 py-8 text-center transition-colors hover:bg-muted/40",
         uploading && "pointer-events-none opacity-60",

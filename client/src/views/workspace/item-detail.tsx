@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { Trash2 } from "lucide-react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -14,8 +13,18 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
-import Button22 from "@/components/shadcn-dashboard/button/button-22";
+import Button22, { DeleteConfirmPopover } from "@/components/shadcn-dashboard/button/button-22";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { updateProject } from "@/api/projects/use-projects";
 import {
   agoLabel,
   formatDate,
@@ -38,7 +47,7 @@ import { InlineEdit } from "@/components/shadcn-dashboard/input/inline-edit";
 import { CustomerProfileForm } from "./customer-profile-form";
 import { ProductRequirementForm } from "./product-requirement-form";
 import { PropertyRow, PropertiesPanel } from "./item-properties";
-import { PmsProgress } from "./pms";
+import { PmsProgress } from "@/components/shared/pms-progress";
 import { Textarea } from "@/components/ui/textarea";
 import {
   itemStatusFromProgress,
@@ -46,9 +55,13 @@ import {
   type ItemFormProgress,
 } from "@/api/workspace/item-form-status";
 import { QuotationItemForm } from "./quotation-item-form";
+import type { PricingEditor } from "./quotation-item-form";
+import { PricingSummaryCard } from "./pricing-summary";
+import type { QuotationSummary } from "@/api/quotations/calculation";
 import { QuotationPreviewItem } from "./quotation-preview-item";
 import { ExpenseItemForm } from "./expense-item-form";
 import {
+  DesignConfirmItemForm,
   DesignOrderItemForm,
   ProductArchiveItemForm,
   ProductBomItemForm,
@@ -80,8 +93,15 @@ export default function ItemDetailPage() {
   }, [kind, tasks, issues, id]);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [lostConfirmOpen, setLostConfirmOpen] = useState(false);
   const [formProgress, setFormProgress] = useState<ItemFormProgress | null>(null);
-  useEffect(() => setFormProgress(null), [id]);
+  const [quoteSummary, setQuoteSummary] = useState<QuotationSummary | null>(null);
+  const [quoteImages, setQuoteImages] = useState<string[]>([]);
+  const pricingEditorRef = useRef<PricingEditor | null>(null);
+  useEffect(() => {
+    setFormProgress(null);
+    setQuoteImages([]);
+  }, [id]);
   if (!item) {
     return (
       <div className="p-10 text-sm text-muted-foreground">{t("No items")}</div>
@@ -110,7 +130,9 @@ export default function ItemDetailPage() {
   const designOrderTask =
     !issue &&
     (item.action === "design-order" ||
-      ["下发设计单", "画图+渲染", "安排3D打印", "移交模具店", "通知模种到厂"].includes(item.title));
+      ["下发设计单", "画图+渲染", "上传稿件", "安排3D打印", "移交模具店", "通知模种到厂"].includes(item.title));
+  const designConfirmTask =
+    !issue && (item.action === "design-confirm" || ["设计确认", "确认设计单"].includes(item.title));
   const sampleOrderTask =
     !issue &&
     (item.action === "sample-order" ||
@@ -136,7 +158,6 @@ export default function ItemDetailPage() {
   const reporterId = issue?.reporterId ?? null;
   const createdAt = item.createdAt;
   const updatedAt = item.updatedAt;
-
   const update = (patch: Partial<Item>) => {
     if (issue) return updateIssue(item.id, patch as Parameters<typeof updateIssue>[1]);
     return updateTask(item.id, patch as Parameters<typeof updateTask>[1]);
@@ -146,6 +167,15 @@ export default function ItemDetailPage() {
     else await removeTask(item.id);
     toast.success(t("Saved successfully"));
     navigate(-1);
+  };
+  const onLost = async () => {
+    if (!projectId) return;
+    try {
+      await updateProject(projectId, { status: "lost" });
+      toast.success(t("Project marked as lost"));
+    } catch (error) {
+      toast.error((error as Error).message || t("Operation failed"));
+    }
   };
 
   const content = (
@@ -159,7 +189,13 @@ export default function ItemDetailPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink render={<Link to={`/projects/${projectId}`} />}>
+            <BreadcrumbLink
+              render={
+                <Link
+                  to={`/projects/${projectId}`}
+                />
+              }
+            >
               {projectName(projectId)}
             </BreadcrumbLink>
           </BreadcrumbItem>
@@ -168,7 +204,11 @@ export default function ItemDetailPage() {
             <>
               <BreadcrumbItem>
                 <BreadcrumbLink
-                  render={<Link to={`/projects/${projectId}/stages/${item.sprintId}`} />}
+                  render={
+                    <Link
+                      to={`/projects/${projectId}/stages/${item.sprintId}`}
+                    />
+                  }
                 >
                   {stageName ?? t("Stage")}
                 </BreadcrumbLink>
@@ -189,7 +229,7 @@ export default function ItemDetailPage() {
               as="h1"
               value={item.title}
               onCommit={(next) => next && void update({ title: next } as Partial<Item>)}
-              className="text-2xl font-semibold tracking-tight"
+              className="text-detail-title font-semibold tracking-tight"
               label={t("Click to edit")}
             />
             <span className="text-sm font-medium text-blue-500">{itemNo}</span>
@@ -208,14 +248,20 @@ export default function ItemDetailPage() {
             type="button"
             variant="destructive"
             size="sm"
-            onClick={() => setConfirmOpen(true)}
-            title={item.mandatory ? t("Mandatory item cannot be deleted") : t("Delete")}
-            aria-label={t("Delete")}
-            disabled={item.mandatory === true}
+            onClick={() => setLostConfirmOpen(true)}
           >
-            <Trash2 className="size-3.5" />
-            {t("Delete")}
+            {t("Lost order")}
           </Button>
+          {item.mandatory !== true && item.fromDefaults !== true ? (
+            <DeleteConfirmPopover
+              open={confirmOpen}
+              onOpenChange={setConfirmOpen}
+              description={item.title}
+              onConfirm={() => onDelete()}
+            >
+              <Button22 animated={false} />
+            </DeleteConfirmPopover>
+          ) : null}
         </div>
       </div>
 
@@ -246,6 +292,9 @@ export default function ItemDetailPage() {
               projectId={projectId}
               customerId={snap?.projects?.find((project) => project.id === projectId)?.customerId}
               onProgressChange={setFormProgress}
+              onSummaryChange={setQuoteSummary}
+              onImagesChange={setQuoteImages}
+              pricingEditorRef={pricingEditorRef}
             />
           ) : expenseTask ? (
             <section className="rounded-xl border border-border bg-card p-5">
@@ -270,6 +319,14 @@ export default function ItemDetailPage() {
                 taskId={item.id}
                 projectId={projectId}
                 workType={designWorkType}
+                onProgressChange={setFormProgress}
+              />
+            </section>
+          ) : designConfirmTask ? (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <DesignConfirmItemForm
+                taskId={item.id}
+                projectId={projectId}
                 onProgressChange={setFormProgress}
               />
             </section>
@@ -322,7 +379,8 @@ export default function ItemDetailPage() {
           </section>
         </div>
 
-        <PropertiesPanel title={t("Properties")}>
+        <div className="flex flex-col gap-4">
+          <PropertiesPanel title={t("Properties")} collapsible>
           <div className="divide-y divide-border px-5">
             <PropertyRow label={t("Status")}>
               <ItemStatusValue value={item.status} labelMap={statusLabelMap} />
@@ -373,22 +431,37 @@ export default function ItemDetailPage() {
             <PropertyRow label={t("Updated")}>{agoLabel(updatedAt, zh ? "ch" : "en")}</PropertyRow>
           </div>
         </PropertiesPanel>
+          {quotationTask && quoteSummary ? (
+            <PricingSummaryCard
+              summary={quoteSummary}
+              images={quoteImages}
+              onEditRef={pricingEditorRef}
+            />
+          ) : null}
+        </div>
       </div>
 
-      {confirmOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl">
-            <h3 className="text-base font-semibold">{t("Delete")}</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{item.title}</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setConfirmOpen(false)} className="h-9 rounded-lg border px-3 text-sm">
-                {t("Cancel")}
-              </button>
-              <Button22 onClick={() => void onDelete()} />
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <Dialog open={lostConfirmOpen} onOpenChange={setLostConfirmOpen}>
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-heading">{t("Confirm lost order")}</DialogTitle>
+            <DialogDescription>{t("Lost order description")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="border-t-0 bg-transparent">
+            <DialogClose render={<Button variant="ghost" />}>{t("Cancel")}</DialogClose>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setLostConfirmOpen(false);
+                void onLost();
+              }}
+            >
+              {t("Confirm lost order action")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 

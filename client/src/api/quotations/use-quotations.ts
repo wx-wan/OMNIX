@@ -48,6 +48,34 @@ export function useQuotations() {
   return { quotations: data ?? [], error, isLoading, mutate };
 }
 
+/** 事项关联报价：优先精确 sourceTaskId；旧数据没有该字段时回退到项目下最新报价。 */
+export function findQuotationForTask(
+  quotations: QuotationRecord[],
+  taskId?: string,
+  projectId?: string,
+): QuotationRecord | undefined {
+  const exact = taskId
+    ? quotations.find(
+        (row) =>
+          (row.calculation as Record<string, unknown> | null)?.sourceTaskId === taskId,
+      )
+    : undefined;
+  if (exact) return exact;
+  if (!projectId) return undefined;
+
+  return [...quotations]
+    .filter(
+      (row) =>
+        row.projectId === projectId ||
+        (row.calculation as Record<string, unknown> | null)?.projectId === projectId,
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.updatedAt || b.createdAt).getTime() -
+        new Date(a.updatedAt || a.createdAt).getTime(),
+    )[0];
+}
+
 export async function getQuotation(id: string) {
   return (await getFetcher(`${KEY}/${id}`)) as QuotationRecord;
 }

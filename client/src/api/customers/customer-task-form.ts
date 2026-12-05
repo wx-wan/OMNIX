@@ -2,7 +2,9 @@
  * 工作区事项「新建客户」表单适配器。
  * 表单体与客户列表新建弹窗共用 CustomerInput / toCustomerPayload；
  * 这里只负责复用或新建客户，并把客户 id 绑定到事项（tasks 模块 KV）。
+ * 绑定由后端同步写入 projects.customer_id，故保存后刷新项目缓存。
  */
+import { mutate as globalMutate } from "swr";
 import { getFetcher, patchFetcher, postFetcher } from "@/api/global-fetcher";
 import { toCustomerPayload } from "@/views/apps/customers/customer-adapter";
 import type { CustomerInput } from "@/components/contacts/new-customer-types";
@@ -43,6 +45,9 @@ export async function submitCustomerForm(
     id = created.id;
   }
 
-  if (taskId) await setTaskCustomerId(taskId, id);
+  if (taskId) {
+    await setTaskCustomerId(taskId, id);
+    await globalMutate((key) => typeof key === "string" && key.startsWith("/api/projects"));
+  }
   return { id };
 }

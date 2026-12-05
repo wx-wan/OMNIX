@@ -12,6 +12,7 @@ import type {
   WsTeam,
 } from "src/types/apps/workspace";
 import { CURRENT_USER_ID } from "./constants";
+import { projectProgress } from "./project-progress";
 import {
   createProject as apiCreateProject,
   removeProject as apiRemoveProject,
@@ -429,18 +430,8 @@ export const mergeWorkspaceSnapshot = (
   const issues = related(mergeTable("issues", b.issues, overlay.issues));
   const tasks = related(mergeTable("tasks", b.tasks, overlay.tasks));
 
-  /** 新建项目的进度由记录完成度自动推导，用户不必手动维护百分比。 */
-  const deriveProgress = (id: string) => {
-    const items = [
-      ...issues.filter((item) => item.projectId === id),
-      ...tasks.filter((item) => item.projectId === id),
-    ];
-    if (!items.length) return 0;
-    const done = items.filter((item) =>
-      ["done", "closed", "completed"].includes(item.status)
-    ).length;
-    return Math.round((done / items.length) * 100);
-  };
+  /** 新建项目的进度由统一口径推导（含部分完成的任务），不另算 done/total。 */
+  const deriveProgress = (id: string) => projectProgress(id, tasks, issues);
   const patchProject = (item: WsProject, created: boolean): WsProject => {
     const edits = overlay.projectEdits[item.id];
     const local = overlay.schedules[item.id] ?? {};
@@ -596,15 +587,16 @@ export const SEED_TASKS: SeedTask[] = [
   // ── 样品阶段 · 业务 ──
   { stage: "sample", title: "收取样品费用", description: "确认并收取客户样品费用，建立样品费单据。", assigneeRole: "business", type: "input", action: "expense" },
   { stage: "sample", title: "提交样品登记", description: "基于项目产品登记内部或外购打样需求。", assigneeRole: "business", type: "input", action: "sample-request" },
-  { stage: "sample", title: "设计确认", description: "审核设计方案并反馈业务确认结果。", assigneeRole: "business" },
   { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "business" },
-  // ── 样品阶段 · 设计 ──
-  { stage: "sample", title: "下发设计单", description: "基于项目产品下达设计任务单。", assigneeRole: "design", type: "input", action: "design-order" },
+  // ── 样品阶段 · 设计：先确认/拆分设计单，再按设计单完成画图、稿件与模种跟进 ──
+  { stage: "sample", title: "下发设计单", description: "基于项目产品下达设计任务单。", assigneeRole: "business", type: "input", action: "design-order" },
+  { stage: "sample", title: "设计确认", description: "确认并按需拆分设计单，不重复录入产品需求。", assigneeRole: "design", type: "input", action: "design-confirm" },
   { stage: "sample", title: "画图+渲染", description: "完成产品结构设计图与效果图渲染。", assigneeRole: "design", type: "input", action: "design-order" },
+  { stage: "sample", title: "上传稿件", description: "上传设计稿与渲染文件，作为后续打样输入。", assigneeRole: "design", type: "input", action: "design-order" },
   { stage: "sample", title: "安排3D打印", description: "根据设计图安排 3D 打印验证。", assigneeRole: "design", type: "input", action: "design-order" },
   { stage: "sample", title: "移交模具店", description: "将确认的设计移交模具供应商。", assigneeRole: "design", type: "input", action: "design-order" },
-  { stage: "sample", title: "通知模种到厂", description: "协调模种到厂时间并通知相关方。", assigneeRole: "design", type: "input", action: "design-order" },
   { stage: "sample", title: "安排下缸", description: "安排下缸试产并跟进首件。", assigneeRole: "design" },
+  { stage: "sample", title: "通知模种到厂", description: "协调模种到厂时间并通知相关方。", assigneeRole: "design", type: "input", action: "design-order" },
   // ── 样品阶段 · 工程 ──
   { stage: "sample", title: "下发工程单", description: "向工程团队下达打样任务。", assigneeRole: "engineering" },
   { stage: "sample", title: "安排打样", description: "基于样品登记安排工程打样并跟进进度。", assigneeRole: "engineering", type: "input", action: "sample-order" },

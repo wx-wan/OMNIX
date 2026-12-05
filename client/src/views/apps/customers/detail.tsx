@@ -47,6 +47,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { itemsProgress, projectProgress } from "@/api/workspace/project-progress";
+import { PmsProgressDetails, progressText } from "@/components/shared/pms-progress";
 import { avatarSrc } from "@/views/apps/shared";
 import { customerDate, customerImage, customerWebsiteHref, toCustomerInput } from "./customer-adapter";
 import { CompanyAvatar, customerStage, customerStageVariant, useCustomerOwners } from "./customer-shared";
@@ -119,7 +121,7 @@ const CustomerDetailPage = () => {
   );
   const doneTasks = customerTasks.filter((task) => DONE.has(task.status)).length;
   const openIssues = customerIssues.filter((issue) => !DONE.has(issue.status)).length;
-  const progress = customerTasks.length ? Math.round((doneTasks / customerTasks.length) * 100) : 0;
+  const progress = itemsProgress(customerTasks, customerIssues);
   const availableProjects = projects.filter((project) => project.customerId !== customer?.id);
   const projectName = (projectId: string) =>
     projects.find((project) => project.id === projectId)?.name ?? projectId;
@@ -375,7 +377,7 @@ const CustomerDetailPage = () => {
                           <div key={project.id} className="flex items-center gap-3 py-3">
                             <div className="min-w-0 flex-1">
                               <Link to={`/projects/${project.id}`} className="block truncate text-sm font-medium hover:underline">{project.name}</Link>
-                              <p className="mt-1 text-xs text-muted-foreground">{project.no || "—"} · {t("Progress")} {project.progress}%</p>
+                              <p className="mt-1 text-xs text-muted-foreground">{project.no || "—"} · {t("Progress")} {progressText(projectProgress(project.id, tasks, issues))}</p>
                             </div>
                             <Badge variant="outline">{project.status}</Badge>
                             <Button
@@ -437,15 +439,7 @@ const CustomerDetailPage = () => {
               <div className="border-b border-border px-5 py-4">
                 <h2 className="text-sm font-medium">{t("Details")}</h2>
               </div>
-              <div className="space-y-2 border-b border-border px-5 py-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">{t("Progress")}</span>
-                  <span className="text-sm font-medium text-blue-500">{progress}%</span>
-                </div>
-                <div className="relative flex h-1.5 w-full items-center overflow-hidden rounded-full bg-blue-500/10">
-                  <div className="h-full bg-blue-500 transition-all" style={{ width: `${progress}%` }} />
-                </div>
-              </div>
+              <PmsProgressDetails label={t("Progress")} value={progress} />
               <div className="divide-y divide-border">
                 {detailRow(t("Customer number"), customer.customerNo)}
                 {detailRow(t("Status"), <Badge variant={customerStageVariant(status)}>{status}</Badge>)}

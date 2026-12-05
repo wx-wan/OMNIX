@@ -7,13 +7,14 @@ import React, {
   useRef,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
-import { CircleXIcon, SearchIcon } from 'lucide-react'
+import { CircleXIcon, MoreHorizontalIcon, SearchIcon, XIcon } from 'lucide-react'
 
 // -- Types --
 
@@ -23,12 +24,17 @@ interface ItemMeta {
   disabled?: boolean
 }
 
+export type AutocompleteOption = ItemMeta
+
 interface AutocompleteCtx {
   open: boolean
   setOpen: (v: boolean) => void
   inputValue: string
   setInputValue: (v: string) => void
+  multiple: boolean
   selectedValue: string | null
+  selectedValues: string[]
+  selectedItems: AutocompleteOption[]
   selectedLabel: string | null
   highlightedValue: string | null
   setHighlightedValue: (v: string | null) => void
@@ -40,6 +46,8 @@ interface AutocompleteCtx {
   registerItem: (item: ItemMeta) => void
   unregisterItem: (value: string) => void
   selectItem: (value: string, label: string) => void
+  toggleItem: (item: AutocompleteOption) => void
+  removeItem: (value: string) => void
   clearSelection: () => void
   highlightNext: () => void
   highlightPrev: () => void
@@ -62,6 +70,11 @@ interface AutocompleteProps {
   defaultValue?: string
   value?: string | null
   onValueChange?: (v: string | null) => void
+  /** 多选模式：选中项以 tag 展示，选择后下拉保持展开。 */
+  multiple?: boolean
+  values?: AutocompleteOption[]
+  defaultValues?: AutocompleteOption[]
+  onValuesChange?: (v: AutocompleteOption[]) => void
   /** 受控输入框文本；传入后输入框完全由此驱动，defaultInputValue 仅作非受控兜底。 */
   inputValue?: string
   defaultInputValue?: string
@@ -77,6 +90,10 @@ const Autocomplete = ({
   defaultValue,
   value: valueProp,
   onValueChange,
+  multiple = false,
+  values: valuesProp,
+  defaultValues,
+  onValuesChange,
   inputValue: inputValueProp,
   defaultInputValue = '',
   onInputValueChange,
@@ -90,6 +107,7 @@ const Autocomplete = ({
   const inputValue = inputValueProp !== undefined ? inputValueProp : inputValueState
   const [selectedValue, setSelectedValue] = useState<string | null>(defaultValue ?? null)
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
+  const [selectedItemsState, setSelectedItemsState] = useState<AutocompleteOption[]>(defaultValues ?? [])
   const [highlightedValue, setHighlightedValue] = useState<string | null>(null)
 
   const itemsRef = useRef<ItemMeta[]>([])
@@ -99,6 +117,8 @@ const Autocomplete = ({
 
   const isOpen = openProp !== undefined ? openProp : openState
   const resolvedValue = valueProp !== undefined ? valueProp : selectedValue
+  const resolvedItems = valuesProp !== undefined ? valuesProp : selectedItemsState
+  const selectedValues = useMemo(() => resolvedItems.map(item => item.value), [resolvedItems])
 
   const setOpen = useCallback(
     (v: boolean) => {
@@ -128,6 +148,18 @@ const Autocomplete = ({
 
   const selectItem = useCallback(
     (value: string, label: string) => {
+      if (multiple) {
+        const item = { value, label }
+        const exists = selectedValues.includes(value)
+        const next = exists
+          ? resolvedItems.filter(i => i.value !== value)
+          : [...resolvedItems, item]
+        if (valuesProp === undefined) setSelectedItemsState(next)
+        onValuesChange?.(next)
+        setInputValue('')
+        setHighlightedValue(null)
+        return
+      }
       if (valueProp === undefined) setSelectedValue(value)
       setSelectedLabel(label)
       setInputValue(label)
@@ -135,16 +167,37 @@ const Autocomplete = ({
       setHighlightedValue(null)
       onValueChange?.(value)
     },
-    [valueProp, setInputValue, setOpen, onValueChange]
+    [multiple, selectedValues, resolvedItems, valuesProp, onValuesChange, valueProp, setInputValue, setOpen, onValueChange]
+  )
+
+  const toggleItem = useCallback(
+    (item: AutocompleteOption) => selectItem(item.value, item.label),
+    [selectItem]
+  )
+
+  const removeItem = useCallback(
+    (value: string) => {
+      const next = resolvedItems.filter(i => i.value !== value)
+      if (valuesProp === undefined) setSelectedItemsState(next)
+      onValuesChange?.(next)
+    },
+    [resolvedItems, valuesProp, onValuesChange]
   )
 
   const clearSelection = useCallback(() => {
+    if (multiple) {
+      if (valuesProp === undefined) setSelectedItemsState([])
+      onValuesChange?.([])
+      setInputValue('')
+      inputRef.current?.focus()
+      return
+    }
     if (valueProp === undefined) setSelectedValue(null)
     setSelectedLabel(null)
     setInputValue('')
     onValueChange?.(null)
     inputRef.current?.focus()
-  }, [valueProp, setInputValue, onValueChange])
+  }, [multiple, valuesProp, onValuesChange, valueProp, setInputValue, onValueChange])
 
   const highlightNext = useCallback(() => {
     const items = itemsRef.current.filter(i => !i.disabled)
@@ -185,7 +238,10 @@ const Autocomplete = ({
     setOpen,
     inputValue,
     setInputValue,
+    multiple,
     selectedValue: resolvedValue ?? null,
+    selectedValues,
+    selectedItems: resolvedItems,
     selectedLabel,
     highlightedValue,
     setHighlightedValue,
@@ -197,15 +253,18 @@ const Autocomplete = ({
     registerItem,
     unregisterItem,
     selectItem,
+    toggleItem,
+    removeItem,
     clearSelection,
     highlightNext,
     highlightPrev,
     selectHighlighted,
     onValueChange
   }), [
-    isOpen, setOpen, inputValue, setInputValue, resolvedValue, selectedLabel,
-    highlightedValue, setHighlightedValue, disabled, registerItem, unregisterItem,
-    selectItem, clearSelection, highlightNext, highlightPrev, selectHighlighted, onValueChange
+    isOpen, setOpen, inputValue, setInputValue, multiple, resolvedValue, selectedValues,
+    resolvedItems, selectedLabel, highlightedValue, setHighlightedValue, disabled,
+    registerItem, unregisterItem, selectItem, toggleItem, removeItem, clearSelection,
+    highlightNext, highlightPrev, selectHighlighted, onValueChange
   ])
 
   return (
@@ -316,6 +375,200 @@ const AutocompleteInput = ({
       />
       {showTrigger && <AutocompleteTrigger />}
       {showClear && <AutocompleteClear />}
+    </div>
+  )
+}
+
+// -- Multi Input --
+
+interface AutocompleteMultiInputProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size' | 'value' | 'onChange'>,
+    VariantProps<typeof inputVariants> {
+  showTrigger?: boolean
+}
+
+const AutocompleteMultiInput = ({
+  className,
+  size = 'default',
+  placeholder,
+  showTrigger = true,
+  onFocus,
+  onKeyDown,
+  ...props
+}: AutocompleteMultiInputProps) => {
+  const {
+    open,
+    setOpen,
+    inputValue,
+    setInputValue,
+    inputWrapperRef,
+    inputRef,
+    disabled,
+    highlightNext,
+    highlightPrev,
+    selectHighlighted,
+    selectedItems,
+    removeItem
+  } = useAc()
+
+  const [visibleCount, setVisibleCount] = useState(selectedItems.length)
+  const tagRowRef = useRef<HTMLDivElement>(null)
+  const measurementRef = useRef<HTMLDivElement>(null)
+
+  const renderTag = (item: AutocompleteOption, measuring = false) => (
+    <span
+      key={item.value}
+      data-measure-tag={measuring ? '' : undefined}
+      className='inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 text-xs font-normal text-foreground'
+    >
+      <span className='max-w-24 truncate'>{item.label}</span>
+      {measuring ? (
+        <span className='size-3' />
+      ) : (
+        <button
+          type='button'
+          aria-label={`Remove ${item.label}`}
+          disabled={disabled}
+          onClick={event => {
+            event.stopPropagation()
+            removeItem(item.value)
+          }}
+          className='rounded-sm text-muted-foreground/80 transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50'
+        >
+          <XIcon className='size-3' />
+        </button>
+      )}
+    </span>
+  )
+
+  useLayoutEffect(() => {
+    const row = tagRowRef.current
+    const measurement = measurementRef.current
+    if (!row || !measurement) return
+
+    const measure = () => {
+      const available = row.clientWidth
+      if (!available) return
+      const gap = 4
+      const inputMinWidth = 48
+      const tags = Array.from(measurement.querySelectorAll<HTMLElement>('[data-measure-tag]'))
+      const overflow = measurement.querySelector<HTMLElement>('[data-measure-overflow]')
+      const overflowWidth = overflow?.getBoundingClientRect().width ?? 0
+
+      let used = 0
+      let count = 0
+      for (let index = 0; index < tags.length; index += 1) {
+        const width = tags[index].getBoundingClientRect().width
+        const next = used + (index > 0 ? gap : 0) + width
+        const hasHidden = index < tags.length - 1
+        const required = next + gap + inputMinWidth + (hasHidden ? gap + overflowWidth : 0)
+        if (required > available) break
+        used = next
+        count = index + 1
+      }
+      setVisibleCount(previous => (previous === count ? previous : count))
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(measurement)
+    return () => observer.disconnect()
+  }, [selectedItems])
+
+  const hiddenLabels = selectedItems.slice(visibleCount).map(item => item.label)
+  const hiddenCount = Math.max(0, selectedItems.length - visibleCount)
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault()
+        if (!open) setOpen(true)
+        highlightNext()
+        break
+      case 'ArrowUp':
+        e.preventDefault()
+        if (!open) setOpen(true)
+        highlightPrev()
+        break
+      case 'Enter':
+        e.preventDefault()
+        if (open) selectHighlighted()
+        break
+      case 'Escape':
+        e.preventDefault()
+        setOpen(false)
+        break
+      case 'Tab':
+        setOpen(false)
+        break
+    }
+    onKeyDown?.(e)
+  }
+
+  return (
+    <div ref={inputWrapperRef} className='relative w-full'>
+      {selectedItems.length > 0 && (
+        <div
+          ref={measurementRef}
+          aria-hidden='true'
+          className='pointer-events-none absolute top-0 left-0 -z-10 flex w-max items-center gap-1 whitespace-nowrap opacity-0'
+        >
+          {selectedItems.map(item => renderTag(item, true))}
+          <span
+            data-measure-overflow
+            className='inline-flex h-6 shrink-0 items-center rounded-md border border-border bg-background px-1.5 text-xs font-normal text-foreground'
+          >
+            <MoreHorizontalIcon className='size-3' />
+          </span>
+        </div>
+      )}
+      <div
+        data-slot='autocomplete-multi-input'
+        className={cn(
+          inputVariants({ size }),
+          'flex h-8 min-h-8 items-center gap-1 overflow-hidden px-2.5 pr-9 focus-within:border-primary! focus-within:ring-0!',
+          className
+        )}
+        onClick={() => inputRef.current?.focus()}
+      >
+        <div ref={tagRowRef} className='flex min-w-0 flex-1 items-center gap-1 overflow-hidden whitespace-nowrap'>
+          {selectedItems.slice(0, visibleCount).map(item => renderTag(item))}
+          {hiddenCount > 0 && (
+            <span
+              data-slot='autocomplete-overflow-tag'
+              title={hiddenLabels.join('、')}
+              className='inline-flex h-6 shrink-0 items-center rounded-md border border-border bg-background px-1.5 text-xs font-normal text-foreground'
+            >
+              <MoreHorizontalIcon className='size-3' />
+            </span>
+          )}
+          <input
+            ref={inputRef}
+            data-slot='autocomplete-input'
+            data-size={size}
+            role='combobox'
+            aria-expanded={open}
+            aria-autocomplete='list'
+            aria-haspopup='listbox'
+            disabled={disabled}
+            placeholder={selectedItems.length > 0 ? undefined : placeholder}
+            value={inputValue}
+            onChange={e => {
+              setInputValue(e.target.value)
+              if (!open) setOpen(true)
+            }}
+            onFocus={e => {
+              setOpen(true)
+              onFocus?.(e)
+            }}
+            onKeyDown={handleKeyDown}
+            className='min-w-12 flex-1 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed'
+            {...props}
+          />
+        </div>
+        {showTrigger && <AutocompleteTrigger className='right-2' />}
+      </div>
     </div>
   )
 }
@@ -541,7 +794,7 @@ const AutocompleteItem = ({
   children,
   ...props
 }: AutocompleteItemProps) => {
-  const { selectedValue, highlightedValue, setHighlightedValue, selectItem, registerItem, unregisterItem } =
+  const { multiple, selectedValue, selectedValues, highlightedValue, setHighlightedValue, selectItem, registerItem, unregisterItem } =
     useAc()
   const itemRef = useRef<HTMLDivElement>(null)
 
@@ -553,7 +806,7 @@ const AutocompleteItem = ({
   }, [value, label, disabled, registerItem, unregisterItem])
 
   const isHighlighted = highlightedValue === value
-  const isSelected = selectedValue === value
+  const isSelected = multiple ? selectedValues.includes(value) : selectedValue === value
 
   useEffect(() => {
     if (isHighlighted) {
@@ -692,6 +945,7 @@ export {
   AutocompleteValue,
   AutocompleteTrigger,
   AutocompleteInput,
+  AutocompleteMultiInput,
   AutocompleteStatus,
   AutocompletePortal,
   AutocompleteBackdrop,

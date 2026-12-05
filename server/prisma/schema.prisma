@@ -352,12 +352,13 @@ model Product {
   artifacts      ProductArtifact[] @relation("ProductArtifacts")
 
   // —— 产品主档 V1.0 关联对象 ——
-  images          ProductImage[]         @relation("ProductImages")
-  specVersions    ProductSpecVersion[]   @relation("ProductSpecVersions")
-  processConfigs  ProductProcessConfig[] @relation("ProductProcessConfigs")
-  packages        ProductPackage[]       @relation("ProductPackages")
-  attachments     ProductAttachment[]    @relation("ProductAttachments")
-  projectProducts ProjectProduct[]       @relation("ProductProjectProducts")
+  images          ProductImage[]          @relation("ProductImages")
+  specVersions    ProductSpecVersion[]    @relation("ProductSpecVersions")
+  processConfigs  ProductProcessConfig[]  @relation("ProductProcessConfigs")
+  packages        ProductPackage[]        @relation("ProductPackages")
+  attachments     ProductAttachment[]     @relation("ProductAttachments")
+  developmentInfo ProductDevelopmentInfo? @relation("ProductDevelopmentInfo")
+  projectProducts ProjectProduct[]        @relation("ProductProjectProducts")
 
   mode      String? // 模式
   process   String? // 工艺
@@ -548,6 +549,32 @@ model ProductAttachment {
   @@map("product_attachments")
 }
 
+/// 产品开发信息：设计成果沉淀到主档的独立聚合，不写主表基础字段；附件为带用途标签的快照。
+model ProductDevelopmentInfo {
+  id                     String   @id @default(cuid())
+  productId              String   @unique @map("product_id")
+  product                Product  @relation("ProductDevelopmentInfo", fields: [productId], references: [id], onDelete: Cascade)
+  developmentTarget      String?  @map("development_target") // 3d_sample | mold_seed_sample
+  colorNo                String?  @map("color_no")
+  weight                 String?
+  sampleQuantity         Int?     @map("sample_quantity")
+  functionalRequirement  String?  @map("functional_requirement")
+  acceptanceCriteria     String?  @map("acceptance_criteria")
+  packagingLength        Decimal? @map("packaging_length") @db.Decimal(10, 2)
+  packagingWidth         Decimal? @map("packaging_width") @db.Decimal(10, 2)
+  packagingHeight        Decimal? @map("packaging_height") @db.Decimal(10, 2)
+  packagingRequirement   String?  @map("packaging_requirement")
+  remark                 String?
+  attachments            Json? // [{kind,name,url}]
+  sourceDesignOrderId    String?  @map("source_design_order_id")
+  sourceProjectProductId String?  @map("source_project_product_id")
+  status                 String   @default("draft") // draft | synced
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@map("product_development_info")
+}
+
 /// 项目产品：项目与主档的多对多关联；productId 可空＝项目内先创建需求产品，后续再决定是否沉淀。
 model ProjectProduct {
   id                  String                     @id @default(cuid())
@@ -579,6 +606,7 @@ model ProjectProduct {
   attachments         ProjectProductAttachment[] @relation("ProjectProductAttachments")
   sampleRequests      SampleRequest[]            @relation("ProjectProductSampleRequests")
   designOrders        DesignOrder[]              @relation("ProjectProductDesignOrders")
+  designConfirmations DesignConfirmation[]       @relation("ProjectProductDesignConfirmations")
   sampleOrders        SampleOrder[]              @relation("ProjectProductSampleOrders")
 
   @@unique([projectId, productId])
@@ -777,36 +805,38 @@ model SampleRequest {
 
 /// 设计单：设计/3D/模种任务，关联项目产品需求而非重复登记产品字段。
 model DesignOrder {
-  id               String          @id @default(cuid())
-  number           String?         @unique
-  projectId        String?         @map("project_id")
-  projectProductId String?         @map("project_product_id")
-  projectProduct   ProjectProduct? @relation("ProjectProductDesignOrders", fields: [projectProductId], references: [id], onDelete: SetNull)
-  sourceTaskId     String?         @map("source_task_id")
-  productId        String?         @map("product_id") // 历史主档关联；新业务只从项目产品派生
-  product          Product?        @relation("ProductDesignOrders", fields: [productId], references: [id], onDelete: SetNull)
-  productName      String? // 历史字段：不再作为新表单录入项
-  productType      String          @default("design") // 新品3D开发（设计） | 新品开发（设计）
-  workType         String          @default("design") @map("work_type") // design|3d|mold
-  taskCategory     String?         @map("task_category")
-  deliverables     String?
-  details          Json?
-  responsibleId    String?         @map("responsible_id") // 负责人（继承快照）
-  responsible      User?           @relation("DesignOrderResponsible", fields: [responsibleId], references: [id])
-  assistantId      String?         @map("assistant_id") // 协助负责人=系统用户（User）
-  assistant        User?           @relation("DesignOrderAssistant", fields: [assistantId], references: [id])
-  status           String          @default("draft") // draft|designing|pending_review|approved|rejected
-  mainImage        Json? // 产品主图 [{name,url}]
-  threeViews       Json? // 三视图+上色位 [{name,url}]
-  sampleFee        Boolean         @default(false) @map("sample_fee") // 是否收取样品费
-  dueDate          DateTime?       @map("due_date")
-  approvedAt       DateTime?       @map("approved_at")
-  createdBy        String?         @map("created_by")
-  deletedAt        DateTime?       @map("deleted_at") // 软删
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id                String          @id @default(cuid())
+  number            String?         @unique
+  projectId         String?         @map("project_id")
+  projectProductId  String?         @map("project_product_id")
+  projectProduct    ProjectProduct? @relation("ProjectProductDesignOrders", fields: [projectProductId], references: [id], onDelete: SetNull)
+  sourceTaskId      String?         @map("source_task_id")
+  productId         String?         @map("product_id") // 历史主档关联；新业务只从项目产品派生
+  product           Product?        @relation("ProductDesignOrders", fields: [productId], references: [id], onDelete: SetNull)
+  productName       String? // 历史字段：不再作为新表单录入项
+  productType       String          @default("design") // 新品3D开发（设计） | 新品开发（设计）
+  workType          String          @default("design") @map("work_type") // design|3d|mold
+  developmentTarget String?         @map("development_target") // 3d_sample | mold_seed_sample
+  taskCategory      String?         @map("task_category")
+  deliverables      String?
+  details           Json?
+  responsibleId     String?         @map("responsible_id") // 负责人（继承快照）
+  responsible       User?           @relation("DesignOrderResponsible", fields: [responsibleId], references: [id])
+  assistantId       String?         @map("assistant_id") // 协助负责人=系统用户（User）
+  assistant         User?           @relation("DesignOrderAssistant", fields: [assistantId], references: [id])
+  status            String          @default("draft") // draft|designing|pending_review|approved|rejected
+  mainImage         Json? // 产品主图 [{name,url}]
+  threeViews        Json? // 三视图+上色位 [{name,url}]
+  sampleFee         Boolean         @default(false) @map("sample_fee") // 是否收取样品费
+  dueDate           DateTime?       @map("due_date")
+  approvedAt        DateTime?       @map("approved_at")
+  createdBy         String?         @map("created_by")
+  deletedAt         DateTime?       @map("deleted_at") // 软删
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   samples SampleOrder[]
+  confirmations DesignConfirmation[] @relation("DesignOrderConfirmations")
 
   @@index([productId])
   @@index([projectId])
@@ -815,6 +845,51 @@ model DesignOrder {
   @@index([responsibleId])
   @@index([assistantId])
   @@map("design_orders")
+}
+
+/// 设计确认：对上一个设计单的成果做确认，登记设计文件/设计稿、交稿与实际完成时间、业务确认结论与延期原因。
+model DesignConfirmation {
+  id                   String       @id @default(cuid())
+  number               String?      @unique
+  projectId            String?      @map("project_id")
+  projectProductId     String?      @map("project_product_id")
+  projectProduct       ProjectProduct? @relation("ProjectProductDesignConfirmations", fields: [projectProductId], references: [id], onDelete: SetNull)
+  sourceTaskId         String?      @map("source_task_id")
+  /// 被确认的上一个设计单。
+  designOrderId        String?      @map("design_order_id")
+  designOrder          DesignOrder? @relation("DesignOrderConfirmations", fields: [designOrderId], references: [id], onDelete: SetNull)
+  /// 确认时的设计单内容快照（编号/类型/交稿/交付物/设计产出）。
+  designOrderSnapshot  Json?        @map("design_order_snapshot")
+  /// 是否已核对上一个设计单的内容。
+  contentConfirmed     Boolean      @default(false) @map("content_confirmed")
+  /// 设计文件 [{name,url}]
+  designFiles          Json?        @map("design_files")
+  /// 设计稿 [{name,url}]
+  designDrafts         Json?        @map("design_drafts")
+  /// 交稿日期：由设计稿上传记录（designDrafts[].uploadedAt）派生，取最近一次上传。
+  dueDate              DateTime?    @map("due_date")
+  /// 实际完成时间：取所属事项（Task）的 completedAt。
+  actualCompletedAt    DateTime?    @map("actual_completed_at")
+  /// 完成周期：实际完成时间 − 交稿日期（天，负数表示提前）。
+  cycleDays            Int?         @map("cycle_days")
+  businessConfirmResult String?      @map("business_confirm_result") // passed | revision | rejected
+  businessConfirmRemark String?      @map("business_confirm_remark")
+  businessConfirmedBy  String?      @map("business_confirmed_by")
+  businessConfirmedAt  DateTime?    @map("business_confirmed_at")
+  /// 完成状态：取所属事项（Task）的 status，由系统同步。
+  status               String       @default("pending")
+  delayReason          String?      @map("delay_reason")
+  remark               String?
+  createdBy            String?      @map("created_by")
+  deletedAt            DateTime?    @map("deleted_at")
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  @@index([projectId])
+  @@index([sourceTaskId])
+  @@index([projectProductId])
+  @@index([designOrderId])
+  @@map("design_confirmations")
 }
 
 /// 打样单：跟踪实物样品生产与寄送，关联已确认的设计单。
@@ -924,6 +999,7 @@ model Quotation {
   priceIncludeTax Boolean   @default(false) @map("price_include_tax") // 价格是否含税：true=单价含税（倒算税额），false=单价不含税（税额另计）
   templateId      String?   @map("template_id") // 选用的版式模板（QuotationTemplate.id）；为空=使用默认模板
   documentJson    String?   @map("document_json") // 按单编辑后的「冻结副本」（TipTap 文档 JSON）；为空=实时按模板+报价单数据渲染
+  lines           QuotationLine[] @relation("QuotationLines")
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -931,6 +1007,36 @@ model Quotation {
   @@index([projectId])
   @@index([templateId])
   @@map("quotations")
+}
+
+// 报价单明细行：核算阶段按部件拆解，每行一个部件，部件级核算与报价。
+model QuotationLine {
+  id               String    @id @default(cuid())
+  quotationId      String    @map("quotation_id")
+  quotation        Quotation @relation("QuotationLines", fields: [quotationId], references: [id], onDelete: Cascade)
+  /// 归属的产品需求行（ProjectProduct.id，弱引用）；一条需求可拆多行部件。
+  projectProductId String?   @map("project_product_id")
+  position         Int       @default(0) // 行序
+  componentNo      String?   @map("component_no") // 部件号 / 位号（可空，自动编号）
+  name             String // 部件名称
+  mode             String    @default("vinyl") // vinyl | injection
+  material         String? // PP/ABS/PVC/...
+  color            String? // 实色/透明
+  hardness         String? // 软/硬（vinyl）
+  shore            String? // 邵氏 0-90（injection）
+  weight           Decimal?  @db.Decimal(12, 4) // 克重 g
+  process          Json? // 工艺输入（复用 QuotationProcessInput）
+  unitQuantity     Int       @default(1) @map("unit_quantity") // 单装用量
+  unitCost         Decimal?  @db.Decimal(12, 4) @map("unit_cost") // 部件单位成本（核算结果）
+  unitPrice        Decimal?  @db.Decimal(12, 4) @map("unit_price") // 部件报价单价（核算结果）
+  calc             Json? // 完整核算快照（calculateQuotation 结果）
+  note             String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([quotationId])
+  @@index([projectProductId])
+  @@map("quotation_lines")
 }
 
 // 报价单版式模板：可复用的版式 + 合并字段（{{customer.name}} / line.* 等），供多张报价单选择套用。
@@ -1024,6 +1130,8 @@ model Task {
   title       String
   description String    @default("")
   status      String    @default("todo") // todo | in_progress | review | done | closed
+  /// 事项表单逐控件进度（0–100）；完成态按 100% 计入项目进度。
+  progress    Int       @default(0)
   priority    String    @default("medium") // low | medium | high | urgent
   /// 事项类型：output 输出 | prompt 提示 | input 输入。
   type        String    @default("output")
@@ -1035,7 +1143,11 @@ model Task {
    * 首选项标记的默认事项：必做事项不允许删除。
    */
   mandatory   Boolean   @default(false)
+  /// 由首选项默认事项自动生成的任务：项目内不允许删除。
+  fromDefaults Boolean  @default(false) @map("from_defaults")
   dueDate     DateTime? @map("due_date")
+  /// 事项完成时间：状态首次进入 done/closed 时写入，退出完成态时清空。
+  completedAt DateTime? @map("completed_at")
   sprintId    String?   @map("sprint_id")
   estimate    Int? // 预估工时（小时）
   projectId   String    @map("project_id")
@@ -1073,6 +1185,8 @@ model Issue {
    * 首选项标记的默认事项：必做事项不允许删除。
    */
   mandatory   Boolean  @default(false)
+  /// 由首选项默认事项自动生成的问题：项目内不允许删除。
+  fromDefaults Boolean  @default(false) @map("from_defaults")
   sprintId    String?  @map("sprint_id") // 阶段 key（requirement/quotation/...）
   projectId   String   @map("project_id")
   createdAt   DateTime @default(now())

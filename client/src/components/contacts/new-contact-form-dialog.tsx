@@ -91,8 +91,13 @@ export function NewContactFormDialog({
           </Button>
           <div className="flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={close}>{t("Cancel")}</Button>
-            <ButtonSaveDemo type="submit" form="new-customer-form" disabled={submitting || !form.name.trim()}>
-              {submitting ? "…" : t("Save")}
+            <ButtonSaveDemo
+              type="submit"
+              form="new-customer-form"
+              loading={submitting}
+              disabled={submitting || !form.name.trim()}
+            >
+              {t("Save")}
             </ButtonSaveDemo>
           </div>
         </div>

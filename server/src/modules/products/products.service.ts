@@ -365,12 +365,19 @@ export class ProductsService {
       unit: str("unit"),
       material: str("material"),
       materialColor: str("materialColor"),
+      colorNo: str("colorNo"),
       hardness: str("hardness"),
       qualityRequirement: str("qualityRequirement"),
+      weight: str("weight"),
+      functionalRequirement: str("functionalRequirement"),
+      acceptanceCriteria: str("acceptanceCriteria"),
       length: sizeStr("length"),
       width: sizeStr("width"),
       height: sizeStr("height"),
       thickness: sizeStr("thickness"),
+      packagingSize: extra.packagingSize && typeof extra.packagingSize === "object"
+        ? extra.packagingSize as Record<string, unknown>
+        : undefined,
       logoImage: str("logoImage") ?? snapStr("logoImage"),
       logoImages: imageList("logoImages", str("logoImage") ?? snapStr("logoImage")),
       logoNote: str("logoNote"),
@@ -379,6 +386,7 @@ export class ProductsService {
       similarImages: imageList("similarImages", str("similarImage") ?? snapStr("similarImage")),
       quantity: row.demandQuantity ?? undefined,
       price: row.targetPrice == null ? undefined : Number(row.targetPrice),
+      priceCurrency: str("priceCurrency") ?? "CNY",
       requirementNo: row.customerProductNo ?? undefined,
       deliveryDate: row.deliveryDate?.toISOString(),
       demandImage: row.demandImage ?? snapStr("demandImage"),
@@ -530,6 +538,15 @@ export class ProductsService {
         ) as Record<string, unknown>;
         const reqSizeStr = (key: string) =>
           typeof reqSize[key] === "string" ? (reqSize[key] as string) : null;
+        const reqPackagingSize = (
+          requirements.packagingSize && typeof requirements.packagingSize === "object"
+            ? requirements.packagingSize
+            : {}
+        ) as Record<string, unknown>;
+        const reqPackagingSizeStr = (key: string) =>
+          typeof reqPackagingSize[key] === "string"
+            ? (reqPackagingSize[key] as string)
+            : null;
         const reqArray = (key: string) =>
           Array.isArray(requirements[key])
             ? (requirements[key] as unknown[]).filter((item): item is string => typeof item === "string")
@@ -547,13 +564,23 @@ export class ProductsService {
           unit: line.unit ?? null,
           material: reqStr("material"),
           materialColor: reqStr("materialColor"),
+          colorNo: reqStr("colorNo"),
           hardness: reqStr("hardness"),
           qualityRequirement: reqStr("qualityRequirement"),
+          weight: reqStr("weight"),
+          priceCurrency: reqStr("priceCurrency") ?? "CNY",
+          functionalRequirement: reqStr("functionalRequirement"),
+          acceptanceCriteria: reqStr("acceptanceCriteria"),
           size: {
             length: reqSizeStr("length"),
             width: reqSizeStr("width"),
             height: reqSizeStr("height"),
             thickness: reqSizeStr("thickness"),
+          },
+          packagingSize: {
+            length: reqPackagingSizeStr("length"),
+            width: reqPackagingSizeStr("width"),
+            height: reqPackagingSizeStr("height"),
           },
           logoImage: reqStr("logoImage") ?? reqArray("logoImages")[0] ?? null,
           logoImages: reqArray("logoImages"),

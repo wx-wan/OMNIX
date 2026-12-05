@@ -4,7 +4,7 @@ import { ListChecks, Trash2 } from "lucide-react";
 import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { LineInput } from "@/components/shadcn-dashboard/input/line-input";
 import { LargeDialog } from "@/components/shadcn-dashboard/dialog/large-dialog";
 import type { StageDefaultItem, WorkspaceStageDefault } from "@/api/settings/use-workspace-defaults";
 import {
@@ -25,7 +25,7 @@ import { PositionSelect } from "../position-select";
 
 const blank = (): StageDefaultItem => ({ title: "", description: "" });
 
-/** 默认事项表列宽：与 PmsHeader / PmsRow 共用，标题列用 titleContent 承载可编辑 Input。 */
+/** 默认事项表列宽：与 PmsHeader / PmsRow 共用，标题列用 titleContent 承载行内编辑字段。 */
 const ITEM_COLUMNS: PmsColumn[] = [
   { label: "Item", w: "w-56" },
   { label: "Type", w: "w-28" },
@@ -81,7 +81,7 @@ export function StageDefaultItems({
       title={item.title || t("Untitled")}
       titleW={ITEM_TITLE_W}
       titleContent={
-        <Input
+        <LineInput
           aria-label={t("Title")}
           value={item.title}
           placeholder={t("Title")}
@@ -125,17 +125,17 @@ export function StageDefaultItems({
         </>
       }
       actions={
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("Remove")}
-          title={item.mandatory ? t("Mandatory item cannot be deleted") : t("Remove")}
-          disabled={item.mandatory === true}
-          onClick={() => setItems(kind, (stage[kind] ?? []).filter((_, i) => i !== index))}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        item.mandatory === true ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("Remove")}
+            onClick={() => setItems(kind, (stage[kind] ?? []).filter((_, i) => i !== index))}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        )
       }
     />
   );
@@ -162,8 +162,8 @@ export function StageDefaultItems({
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>
             {t("Cancel")}
           </Button>
-          <ButtonSaveDemo onClick={save} disabled={saving}>
-            {saving ? "…" : t("Save")}
+          <ButtonSaveDemo onClick={save} loading={saving} disabled={saving}>
+            {t("Save")}
           </ButtonSaveDemo>
         </>
       }

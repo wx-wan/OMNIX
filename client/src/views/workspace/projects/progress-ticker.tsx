@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { progressText } from "@/components/shared/pms-progress";
 
 type Props = {
   /** 已完成数（任务+问题） */
@@ -31,14 +32,14 @@ function buildMessages(p: Props): string[] {
   const remaining = p.total - p.done;
   return p.zh
     ? [
-        `整体进度 ${p.progress}% · 已完成 ${p.done}/${p.total} 项`,
+        `整体进度 ${progressText(p.progress)} · 已完成 ${p.done}/${p.total} 项`,
         `当前阶段 ${p.doneTasks}/${p.totalTasks} 项任务已完成`,
         remaining > 0
           ? `还剩 ${remaining} 项任务待完成，继续推进`
           : "全部任务已完成，进度已达成",
       ]
     : [
-        `Overall progress ${p.progress}% · ${p.done}/${p.total} tasks done`,
+        `Overall progress ${progressText(p.progress)} · ${p.done}/${p.total} tasks done`,
         `${p.doneTasks}/${p.totalTasks} tasks completed in the current stage`,
         remaining > 0
           ? `${remaining} task${remaining > 1 ? "s" : ""} remaining — keep going`

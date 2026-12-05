@@ -60,6 +60,7 @@ export function CustomerProfileForm({
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
+  const backfilledRef = useRef(false);
   const progress = useItemFormProgress(customerProgressValues(form), onProgressChange);
 
   useEffect(() => {
@@ -84,6 +85,17 @@ export function CustomerProfileForm({
     })();
     return () => { cancelled = true; };
   }, [taskId]);
+
+  /** 已有客户画像回填后，把已有表单进度补写回任务，避免历史数据仍显示 0%。 */
+  useEffect(() => {
+    if (!taskId || !boundId || backfilledRef.current) return;
+    backfilledRef.current = true;
+    void syncItemFormStatus(taskId, {
+      filled: progress.filled,
+      total: progress.total,
+      percent: progress.percent,
+    }).catch(() => {});
+  }, [taskId, boundId, progress.filled, progress.total, progress.percent]);
 
   const submit = async () => {
     if (!form.name.trim()) {

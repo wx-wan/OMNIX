@@ -433,8 +433,12 @@ export function ExpenseItemForm({
     >
       <ExpenseFormFields values={values} onChange={setValues} />
       <div className="flex justify-end">
-        <ButtonSaveDemo type="submit" disabled={submitting || !isExpenseFormValid(values)}>
-          {submitting ? "…" : t("Save")}
+        <ButtonSaveDemo
+          type="submit"
+          loading={submitting}
+          disabled={submitting || !isExpenseFormValid(values)}
+        >
+          {t("Save")}
         </ButtonSaveDemo>
       </div>
     </form>

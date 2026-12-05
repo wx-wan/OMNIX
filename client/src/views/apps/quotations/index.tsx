@@ -7,6 +7,7 @@ import { Columns3, FileText, List, ListFilter, MoreHorizontal, Search } from "lu
 
 import Loading from "@/components/shadcn-dashboard/spinner/loading";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
+import { formatCurrency } from "@/components/ui/input-number";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +38,7 @@ import {
   useQuotations,
   type QuotationRecord,
 } from "@/api/quotations/use-quotations";
+import { useCostModel } from "@/api/settings/use-cost-model";
 import { NewQuotationDialog } from "./new-quotation-dialog";
 
 const TITLE_W = "w-48 min-w-48";
@@ -52,8 +54,7 @@ const COLUMNS = [
 ];
 const MODES: QuotationMode[] = ["vinyl", "injection"];
 
-const money = (value?: number | null) =>
-  value == null ? "—" : `¥${value.toFixed(value < 10 ? 4 : 2)}`;
+const money = (value?: number | null) => (value == null ? "—" : formatCurrency(value));
 const compactDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("en-CA") : "—";
 
@@ -65,6 +66,7 @@ export default function QuotationsPage() {
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const { quotations, isLoading, mutate } = useQuotations();
+  const { costModel } = useCostModel();
 
   const view = params.get("view") ?? "List";
   const query = params.get("q") ?? "";
@@ -108,13 +110,16 @@ export default function QuotationsPage() {
   ].filter((group) => group.items.length > 0);
 
   const create = async (values: { productName: string; mode: QuotationMode; customerId: string }) => {
-    const base = autoFillWeightRates({
-      ...defaultQuotationValues(),
-      productName: values.productName,
-      mode: values.mode,
-      customerId: values.customerId,
-    });
-    const result = calculateQuotation(base);
+    const base = autoFillWeightRates(
+      {
+        ...defaultQuotationValues(costModel),
+        productName: values.productName,
+        mode: values.mode,
+        customerId: values.customerId,
+      },
+      costModel,
+    );
+    const result = calculateQuotation(base, costModel);
     const created = await createQuotation({
       customerId: values.customerId || null,
       calculation: { ...base, ...result, customerId: values.customerId },

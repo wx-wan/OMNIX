@@ -95,7 +95,11 @@ export default function ImagesTab({ productId, product, onChanged }: ProductTabP
                   <img
                     src={image.url}
                     alt={image.description ?? image.fileName ?? t("Product image")}
-                    className="size-full object-cover"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setLightboxIndex(index);
+                    }}
+                    className="size-full cursor-pointer object-cover"
                   />
                   {image.isPrimary ? (
                     <Badge

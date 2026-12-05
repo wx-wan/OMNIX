@@ -2,16 +2,18 @@ import { Injectable } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import { networkInterfaces } from "os";
 import { PrismaService } from "../../prisma/prisma.service";
+import { DEFAULT_COST_MODEL, type CostModel, type CostTiers } from "./cost-model";
 
 const KEY_ENABLED = "mcp.enabled";
 const KEY_TOKEN = "mcp.token";
 const KEY_DESIGN_AUTO_DECOMPOSE = "design.auto_decompose";
 const KEY_WORKSPACE_DEFAULTS = "workspace.defaults";
+const KEY_COST_MODEL = "cost.model";
 /** 迁移标记：已有 KV 首次读取时把内置预置任务合入空阶段，之后完全以用户配置为准。 */
 const KEY_WORKSPACE_DEFAULTS_SEEDED = "workspace.defaults.seeded";
 /** 一次性回填：把已存首选项里的报价输出/样品输入事项升级为当前动作。 */
 const KEY_WORKSPACE_DEFAULTS_SEED_VERSION = "workspace.defaults.seedVersion";
-const WORKSPACE_DEFAULTS_SEED_VERSION = "sample-stage-v2";
+const WORKSPACE_DEFAULTS_SEED_VERSION = "sample-stage-v4";
 
 /** 阶段默认事项：新建项目时按阶段自动创建的任务 / 问题。 */
 export type SeedAssigneeRole =
@@ -65,15 +67,16 @@ const SEED_TASKS: SeededTask[] = [
   // 业务：样品入口与费用，产品字段全部引用「梳理产品需求」形成的项目产品。
   { stage: "sample", title: "收取样品费用", description: "确认并收取客户样品费用，建立样品费单据。", assigneeRole: "business", type: "input", action: "expense" },
   { stage: "sample", title: "提交样品登记", description: "基于项目产品登记内部或外购打样需求。", assigneeRole: "business", type: "input", action: "sample-request" },
-  { stage: "sample", title: "设计确认", description: "审核设计方案并反馈业务确认结果。", assigneeRole: "business" },
   { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "business" },
-  // 设计：设计 / 3D / 模种任务共用设计单，不重复录入产品需求字段。
-  { stage: "sample", title: "下发设计单", description: "基于项目产品下达设计任务单。", assigneeRole: "design", type: "input", action: "design-order" },
+  // 设计：先确认/拆分设计单，再按设计单完成画图、稿件与模种跟进。
+  { stage: "sample", title: "下发设计单", description: "基于项目产品下达设计任务单。", assigneeRole: "business", type: "input", action: "design-order" },
+  { stage: "sample", title: "设计确认", description: "确认并按需拆分设计单，不重复录入产品需求。", assigneeRole: "design", type: "input", action: "design-confirm" },
   { stage: "sample", title: "画图+渲染", description: "完成产品结构设计图与效果图渲染。", assigneeRole: "design", type: "input", action: "design-order" },
+  { stage: "sample", title: "上传稿件", description: "上传设计稿与渲染文件，作为后续打样输入。", assigneeRole: "design", type: "input", action: "design-order" },
   { stage: "sample", title: "安排3D打印", description: "根据设计图安排 3D 打印验证。", assigneeRole: "design", type: "input", action: "design-order" },
   { stage: "sample", title: "移交模具店", description: "将确认的设计移交模具供应商。", assigneeRole: "design", type: "input", action: "design-order" },
-  { stage: "sample", title: "通知模种到厂", description: "协调模种到厂时间并通知相关方。", assigneeRole: "design", type: "input", action: "design-order" },
   { stage: "sample", title: "安排下缸", description: "安排下缸试产并跟进首件。", assigneeRole: "design" },
+  { stage: "sample", title: "通知模种到厂", description: "协调模种到厂时间并通知相关方。", assigneeRole: "design", type: "input", action: "design-order" },
   // 工程：打样、寄样与成品沉淀。
   { stage: "sample", title: "下发工程单", description: "向工程团队下达打样任务。", assigneeRole: "engineering" },
   { stage: "sample", title: "安排打样", description: "基于样品登记安排工程打样并跟进进度。", assigneeRole: "engineering", type: "input", action: "sample-order" },
@@ -126,6 +129,18 @@ const ensureSeedTask = (
     : [...items, seed];
 };
 
+/** 按种子顺序排列默认事项；自定义事项稳定保留在末尾。 */
+const orderSeedTasks = (
+  items: StageDefaultItem[],
+  seeds: StageDefaultItem[],
+): StageDefaultItem[] => {
+  const rank = new Map(seeds.map((seed, index) => [seed.title, index]));
+  const tail = Number.MAX_SAFE_INTEGER;
+  return [...items].sort(
+    (left, right) => (rank.get(left.title) ?? tail) - (rank.get(right.title) ?? tail),
+  );
+};
+
 /** 版本化回填：统一报价文案，并把样品阶段按业务/设计/工程口径全量对齐，其余阶段原样保留。 */
 const upgradeWorkspaceDefaults = (defaults: WorkspaceDefaults): WorkspaceDefaults => ({
   ...defaults,
@@ -145,9 +160,10 @@ const upgradeWorkspaceDefaults = (defaults: WorkspaceDefaults): WorkspaceDefault
       return { ...normalized, defaultTasks };
     }
     if (stage.key === "sample") {
-      const defaultTasks = seedTasksFor("sample").reduce(
-        (items, seed) => ensureSeedTask(items, seed),
-        normalized.defaultTasks,
+      const seeds = seedTasksFor("sample");
+      const defaultTasks = orderSeedTasks(
+        seeds.reduce((items, seed) => ensureSeedTask(items, seed), normalized.defaultTasks),
+        seeds,
       );
       return { ...normalized, defaultTasks };
     }
@@ -189,6 +205,81 @@ function detectLanIp(): string | null {
     }
   }
   return null;
+}
+
+const numOr = (value: unknown, fallback: number): number => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+/** 分档数组清洗：非法/空数组回退默认，否则逐条 Number 化并过滤非数值。 */
+const resolveTiers = (value: unknown, fallback: CostTiers): CostTiers => {
+  if (!Array.isArray(value) || !value.length) return fallback;
+  const tiers = value
+    .map((entry) => {
+      if (!Array.isArray(entry)) return null;
+      const [limit, rate] = entry;
+      const l = Number(limit);
+      const r = Number(rate);
+      return Number.isFinite(l) && Number.isFinite(r) ? ([l, r] as [number, number]) : null;
+    })
+    .filter((entry): entry is [number, number] => entry !== null);
+  return tiers.length ? tiers : fallback;
+};
+
+const resolveRecord = (value: unknown, fallback: Record<string, number>): Record<string, number> => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, val]) => [key, numOr(val, 0)]),
+  );
+};
+
+/** 读取/写入前兜底：字段缺失或类型错误回退默认值，兼容旧版本 KV。 */
+function resolveCostModel(input: Partial<CostModel> | null | undefined): CostModel {
+  const v: Partial<CostModel["vinyl"]> = input?.vinyl ?? {};
+  const i: Partial<CostModel["injection"]> = input?.injection ?? {};
+  const o: Partial<CostModel["overhead"]> = input?.overhead ?? {};
+  return {
+    vinyl: {
+      rawTiers: resolveTiers(v.rawTiers, DEFAULT_COST_MODEL.vinyl.rawTiers),
+      rawFallback: numOr(v.rawFallback, DEFAULT_COST_MODEL.vinyl.rawFallback),
+      rawHardAdd: numOr(v.rawHardAdd, DEFAULT_COST_MODEL.vinyl.rawHardAdd),
+      pullTiers: resolveTiers(v.pullTiers, DEFAULT_COST_MODEL.vinyl.pullTiers),
+      pullFallback: numOr(v.pullFallback, DEFAULT_COST_MODEL.vinyl.pullFallback),
+      trimTiers: resolveTiers(v.trimTiers, DEFAULT_COST_MODEL.vinyl.trimTiers),
+      trimFallback: numOr(v.trimFallback, DEFAULT_COST_MODEL.vinyl.trimFallback),
+      sprayEdgeTiers: resolveTiers(v.sprayEdgeTiers, DEFAULT_COST_MODEL.vinyl.sprayEdgeTiers),
+      sprayEdgeFallback: numOr(v.sprayEdgeFallback, DEFAULT_COST_MODEL.vinyl.sprayEdgeFallback),
+      sprayClipTiers: resolveTiers(v.sprayClipTiers, DEFAULT_COST_MODEL.vinyl.sprayClipTiers),
+      sprayClipFallback: numOr(v.sprayClipFallback, DEFAULT_COST_MODEL.vinyl.sprayClipFallback),
+      scatterTiers: resolveTiers(v.scatterTiers, DEFAULT_COST_MODEL.vinyl.scatterTiers),
+      scatterFallback: numOr(v.scatterFallback, DEFAULT_COST_MODEL.vinyl.scatterFallback),
+      padPrintTiers: resolveTiers(v.padPrintTiers, DEFAULT_COST_MODEL.vinyl.padPrintTiers),
+      padPrintFallback: numOr(v.padPrintFallback, DEFAULT_COST_MODEL.vinyl.padPrintFallback),
+      oilCoefficient: numOr(v.oilCoefficient, DEFAULT_COST_MODEL.vinyl.oilCoefficient),
+      yield: numOr(v.yield, DEFAULT_COST_MODEL.vinyl.yield),
+      uvPrice: numOr(v.uvPrice, DEFAULT_COST_MODEL.vinyl.uvPrice),
+      uvAreaDefault: numOr(v.uvAreaDefault, DEFAULT_COST_MODEL.vinyl.uvAreaDefault),
+      asmRate: numOr(v.asmRate, DEFAULT_COST_MODEL.vinyl.asmRate),
+    },
+    injection: {
+      materialBase: resolveRecord(i.materialBase, DEFAULT_COST_MODEL.injection.materialBase),
+      weightCoeff: resolveTiers(i.weightCoeff, DEFAULT_COST_MODEL.injection.weightCoeff),
+      weightCoeffFallback: numOr(i.weightCoeffFallback, DEFAULT_COST_MODEL.injection.weightCoeffFallback),
+      machineRate: resolveRecord(i.machineRate, DEFAULT_COST_MODEL.injection.machineRate),
+      modeCoef: resolveRecord(i.modeCoef, DEFAULT_COST_MODEL.injection.modeCoef),
+    },
+    difficulty: resolveRecord(input?.difficulty, DEFAULT_COST_MODEL.difficulty),
+    overhead: {
+      mgmtRate: numOr(o.mgmtRate, DEFAULT_COST_MODEL.overhead.mgmtRate),
+      wasteRate: numOr(o.wasteRate, DEFAULT_COST_MODEL.overhead.wasteRate),
+      taxRate: numOr(o.taxRate, DEFAULT_COST_MODEL.overhead.taxRate),
+      margin: numOr(o.margin, DEFAULT_COST_MODEL.overhead.margin),
+      commissionRate: numOr(o.commissionRate, DEFAULT_COST_MODEL.overhead.commissionRate),
+      usdMinRate: numOr(o.usdMinRate, DEFAULT_COST_MODEL.overhead.usdMinRate),
+      usdMaxRate: numOr(o.usdMaxRate, DEFAULT_COST_MODEL.overhead.usdMaxRate),
+    },
+  };
 }
 
 /**
@@ -395,5 +486,26 @@ export class SettingsService {
       }),
     ]);
     return this.getWorkspaceDefaults();
+  }
+
+  // —— 价格核算成本模型：成本项（分档表 / 材料价 / 机型工价 / 系数费率），JSON 存 KV ——
+  async getCostModel(): Promise<CostModel> {
+    const row = await this.prisma.setting.findUnique({ where: { key: KEY_COST_MODEL } });
+    if (!row) return DEFAULT_COST_MODEL;
+    try {
+      return resolveCostModel(JSON.parse(row.value) as Partial<CostModel>);
+    } catch {
+      return DEFAULT_COST_MODEL;
+    }
+  }
+
+  async updateCostModel(input: CostModel): Promise<CostModel> {
+    const value = JSON.stringify(resolveCostModel(input));
+    await this.prisma.setting.upsert({
+      where: { key: KEY_COST_MODEL },
+      create: { key: KEY_COST_MODEL, value },
+      update: { value },
+    });
+    return this.getCostModel();
   }
 }

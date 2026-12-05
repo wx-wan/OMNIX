@@ -124,7 +124,8 @@ const show = (message: ReactNode, tone: ToastTone, options?: ToastOptions): stri
     type: tone === "default" ? undefined : tone,
     title: message,
     description: options?.description ?? i18n.t(detailKey(message, tone)),
-    timeout: options?.duration,
+    // 右下角提示统一 5 秒后自动关闭；单个调用可用 duration 覆盖。
+    timeout: options?.duration ?? 5000,
     actionProps: options?.action
       ? { children: options.action.label, onClick: options.action.onClick }
       : undefined,

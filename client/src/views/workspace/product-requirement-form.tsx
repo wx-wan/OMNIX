@@ -2,21 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CirclePlus, Trash2 } from "lucide-react";
+import { Link } from "react-router";
+import { ArrowUpRight, Check, CirclePlus, Trash2 } from "lucide-react";
 
 import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import Loading from "@/components/shadcn-dashboard/spinner/loading";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Card,
   CardAction,
@@ -28,13 +20,16 @@ import {
 import { DatePicker } from "@/components/ui/date-picker";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputWithAffixes } from "@/components/ui/input-group";
 import {
   Autocomplete,
   AutocompleteContent,
   AutocompleteInput,
   AutocompleteItem,
   AutocompleteList,
+  AutocompleteMultiInput,
 } from "@/components/ui/autocomplete";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -42,13 +37,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MultipleSelector } from "@/components/ui/multi-select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   loadProductMaster,
   revalidateProductMaster,
   useProductMasters,
   type ProductMasterDetail,
+  type ProductMasterRecord,
 } from "@/api/products/product-master";
 import {
   emptyProductLine,
@@ -65,8 +59,8 @@ import {
   type ItemFormProgress,
 } from "@/api/workspace/item-form-status";
 import { updateProject } from "@/api/projects/use-projects";
+import { useTasks } from "@/api/tasks/use-tasks";
 import FileUploadMotion from "@/components/shadcn-dashboard/file-upload/file-upload-01";
-import { ImageUploadField, type BusinessCardFile } from "@/components/contacts/contact-business-card";
 import { ProductAutocomplete } from "@/views/apps/products/components/product-autocomplete";
 import {
   AUDIENCES,
@@ -75,6 +69,7 @@ import {
   CUSTOM_MODE_LABELS,
   PROCESS_KEYS,
   PROCESS_LABELS,
+  REQUIREMENT_CURRENCIES,
   REQUIREMENT_PACKAGING_LABELS,
   REQUIREMENT_PACKAGING_METHODS,
 } from "@/views/apps/products/constants";
@@ -138,64 +133,120 @@ function EnumAutocomplete({
   );
 }
 
-/** 多图字段：上传区复用文件动效，已上传图片在同一个虚线框内预览，可逐张替换/删除。 */
+/** 静态枚举多选：沿用 Autocomplete 的展开/过滤交互，选中项以单行 tag 展示并支持逐个删除。 */
+function MultiEnumAutocomplete({
+  values,
+  onChange,
+  options,
+  placeholder,
+  disabled = false,
+}: {
+  values: string[];
+  onChange: (values: string[]) => void;
+  options: EnumOption[];
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const selected = values
+    .map((value) => options.find((option) => option.value === value))
+    .filter((option): option is EnumOption => Boolean(option));
+  const keyword = query.trim().toLowerCase();
+  const filtered = keyword
+    ? options.filter((option) =>
+        [option.value, option.label].some((field) => field.toLowerCase().includes(keyword)),
+      )
+    : options;
+
+  return (
+    <Autocomplete
+      multiple
+      disabled={disabled}
+      open={open}
+      onOpenChange={setOpen}
+      values={selected}
+      onValuesChange={(next) => {
+        setQuery("");
+        onChange(next.map((option) => option.value));
+      }}
+    >
+      <AutocompleteMultiInput
+        aria-label={placeholder ?? t("Not set")}
+        placeholder={placeholder ?? t("Not set")}
+        onFocus={() => setOpen(true)}
+      />
+      <AutocompleteContent>
+        <AutocompleteList>
+          {filtered.map((option) => (
+            <AutocompleteItem
+              key={option.value}
+              value={option.value}
+              label={option.label}
+              className="py-2"
+            >
+              <span className="truncate text-sm">{option.label}</span>
+              {selected.some((item) => item.value === option.value) ? (
+                <Check className="ml-auto size-4" />
+              ) : null}
+            </AutocompleteItem>
+          ))}
+        </AutocompleteList>
+      </AutocompleteContent>
+    </Autocomplete>
+  );
+}
+
+/** 行 key：局域网 HTTP 访问不是安全上下文，crypto.randomUUID 可能不存在。 */
+const createRowKey = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `row-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** 多图字段：与文件共用同一列表条目，缩略图可点击查看、可逐张删除。 */
 function MultiImageUploadField({
   value,
   onChange,
   labelKey,
-  aspect,
 }: {
   value: string[];
   onChange: (value: string[]) => void;
   labelKey: string;
-  aspect?: string;
 }) {
   const { t } = useTranslation();
-  const toFile = (url: string): BusinessCardFile => ({
-    id: url,
-    url,
-    thumbnailUrl: url,
-    filename: url.split("/").pop() || t(labelKey),
-  });
   return (
     <div className="min-w-0 rounded-xl border border-dashed border-foreground/30 bg-background p-2">
-      <div className="space-y-2">
-        {value.length > 0 ? (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {value.map((url, index) => (
-              <ImageUploadField
-                key={`${url}-${index}`}
-                labelKey={labelKey}
-                aspect={aspect}
-                value={toFile(url)}
-                onChange={(file) =>
-                  onChange(
-                    file
-                      ? value.map((item, i) => (i === index ? file.url : item))
-                      : value.filter((_, i) => i !== index),
-                  )
-                }
-              />
-            ))}
-          </div>
-        ) : null}
-        <FileUploadMotion
-          compact
-          multiple
-          accept="image/*"
-          onUploaded={(files) => {
-            const urls = files.map((file) => file.url).filter(Boolean);
-            if (urls.length) onChange([...value, ...urls]);
-          }}
-          shellClassName="border-none bg-transparent p-0"
-          emptyStateClassName="border-foreground/40"
-          titleKey="Upload images"
-          hintKey="Drop images here or click to upload"
-        />
-      </div>
+      <FileUploadMotion
+        compact
+        multiple
+        accept="image/*"
+        value={value.map((url, index) => ({
+          url,
+          filename: `${t(labelKey)} ${index + 1}`,
+        }))}
+        onRemove={(index) => onChange(value.filter((_, i) => i !== index))}
+        onUploaded={(files) => {
+          const urls = files.map((file) => file.url).filter(Boolean);
+          if (urls.length) onChange([...value, ...urls]);
+        }}
+        shellClassName="border-none bg-transparent p-0"
+        emptyStateClassName="border-foreground/40"
+        titleKey="Upload images"
+        hintKey="Drop images here or click to upload"
+      />
     </div>
   );
 }
+
+const CATEGORY_VALUES = ["婴儿玩具", "经典玩具", "益智玩具", "潮玩&盲盒", "婴童用品"] as const;
+const CATEGORY_LABELS: Record<(typeof CATEGORY_VALUES)[number], string> = {
+  "婴儿玩具": "Baby toys",
+  "经典玩具": "Classic toys",
+  "益智玩具": "Educational toys",
+  "潮玩&盲盒": "Trendy toys & blind boxes",
+  "婴童用品": "Baby & child products",
+};
 
 const MATERIAL_VALUES = ["PP", "TPR", "ABS", "PVC", "PS", "POM"] as const;
 const MATERIAL_COLOR_VALUES = ["solid", "transparent"] as const;
@@ -242,7 +293,7 @@ const mapPackagingMethod = (value?: string | null) => {
 };
 
 /** 主档详情 → 需求表单字段；不覆盖需求阶段专属字段（数量/单位/目标价/交期）。 */
-const masterToRequirementPatch = (
+export const masterToRequirementPatch = (
   master: ProductMasterDetail,
   current: ProductRequirementLine,
 ): Partial<ProductRequirementLine> => {
@@ -309,6 +360,452 @@ const requirementProgressValues = (lines: ProductRequirementLine[]): unknown[] =
     line.description,
   ]);
 
+/** 单条产品需求卡片：产品需求梳理表单与价格核算侧弹共用，字段与样式与完整表单逐字一致。 */
+export function RequirementLineCard({
+  line,
+  index,
+  products,
+  onChange,
+  onRemove,
+  onApplyMaster,
+  onCancelApply,
+  removable = true,
+  goQuotationHref,
+}: {
+  line: ProductRequirementLine;
+  index: number;
+  products: ProductMasterRecord[];
+  onChange: (patch: Partial<ProductRequirementLine>) => void;
+  onRemove?: () => void;
+  onApplyMaster?: (productId: string) => void;
+  onCancelApply?: () => void;
+  removable?: boolean;
+  goQuotationHref?: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const zh = /^(zh|ch)/.test(i18n.language ?? "");
+
+  const categoryOptions: EnumOption[] = CATEGORY_VALUES.map((value) => ({
+    value,
+    label: t(CATEGORY_LABELS[value]),
+  }));
+  const materialColorOptions: EnumOption[] = MATERIAL_COLOR_VALUES.map((value) => ({
+    value,
+    label: t(MATERIAL_COLOR_LABELS[value]),
+  }));
+  const materialOptions: EnumOption[] = MATERIAL_VALUES.map((value) => ({ value, label: value }));
+  const hardnessOptions: EnumOption[] = HARDNESS_VALUES.map((value) => ({ value, label: value }));
+
+  return (
+    <Card
+      className="
+        rounded-2xl border border-black/[0.06] bg-card/80 ring-0 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_1px_3px_rgba(0,0,0,0.06)] backdrop-blur-sm
+        dark:border-white/10
+      "
+    >
+      <CardHeader className="border-b border-black/[0.06] dark:border-white/10">
+        <CardTitle className="tracking-tight">{t("Requirement")} {index + 1}</CardTitle>
+        <CardDescription>
+          {line.productId
+            ? t("Referencing product")
+            : t("New requirement")}
+        </CardDescription>
+        {removable || goQuotationHref ? (
+          <CardAction>
+            <div className="flex items-center gap-1">
+              {goQuotationHref ? (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  nativeButton={false}
+                  render={<Link to={goQuotationHref} />}
+                  className="text-muted-foreground transition-colors hover:bg-blue-500/10 hover:text-blue-500"
+                  aria-label={t("Go to quotation")}
+                  title={t("Go to quotation")}
+                >
+                  <ArrowUpRight className="size-4" />
+                </Button>
+              ) : null}
+              {removable ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  aria-label={t("Remove product")}
+                  title={t("Remove product")}
+                  onClick={onRemove}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              ) : null}
+            </div>
+          </CardAction>
+        ) : null}
+      </CardHeader>
+
+      <CardContent className="grid gap-4 lg:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Field>
+            <FieldLabel>{t("Demand image")}</FieldLabel>
+            <MultiImageUploadField
+              labelKey="Demand image"
+              value={line.demandImages}
+              onChange={(next) => onChange({ demandImages: next })}
+            />
+          </Field>
+
+          <Field>
+            <FieldLabel>{t("Similar product image")}</FieldLabel>
+            <MultiImageUploadField
+              labelKey="Similar product image"
+              value={line.similarImages}
+              onChange={(next) => onChange({ similarImages: next })}
+            />
+          </Field>
+
+          <Field>
+            <FieldLabel>{t("Logo image")}</FieldLabel>
+            <MultiImageUploadField
+              labelKey="Logo image"
+              value={line.logoImages}
+              onChange={(next) => onChange({ logoImages: next })}
+            />
+          </Field>
+
+          <Field>
+            <FieldLabel>{t("Requirement files")}</FieldLabel>
+            <FileUploadMotion
+              compact
+              accept="image/*,application/pdf"
+              multiple
+              shellClassName="border-foreground/30"
+              emptyStateClassName="border-foreground/40"
+              value={line.attachments.map((file) => ({
+                url: file.url,
+                filename: file.name || file.url,
+              }))}
+              onUploaded={(files) =>
+                onChange({
+                  attachments: [
+                    ...line.attachments,
+                    ...files.map((file) => ({
+                      fileType: "other",
+                      name: file.filename ?? file.name ?? file.url,
+                      url: file.url,
+                    })),
+                  ],
+                })
+              }
+              onRemove={(fileIndex) =>
+                onChange({
+                  attachments: line.attachments.filter((_, i) => i !== fileIndex),
+                })
+              }
+            />
+          </Field>
+
+          <Field>
+            <FieldLabel>{t("Remark")}</FieldLabel>
+            <Textarea
+              className="min-h-20 w-full resize-y"
+              placeholder={t("Remark placeholder")}
+              value={line.description}
+              onChange={(event) => onChange({ description: event.target.value })}
+            />
+          </Field>
+        </div>
+
+        <div className="@container min-w-0 space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Field className="col-span-2">
+              <FieldLabel className="font-semibold">{t("Requirement name")}</FieldLabel>
+              <ProductAutocomplete
+                value={line.productId}
+                inputValue={line.name}
+                products={products}
+                placeholder={t("Search products...")}
+                onChange={(id) => {
+                  if (!id) onCancelApply?.();
+                  onChange({ productId: id ?? "" });
+                }}
+                onInputValueChange={(name) => onChange({ name })}
+                onPick={(product) => onApplyMaster?.(product.id)}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Custom mode")}</FieldLabel>
+              <EnumAutocomplete
+                value={line.customMode}
+                onChange={(next) => onChange({ customMode: next })}
+                options={CUSTOM_MODES.map((mode) => ({ value: mode, label: t(CUSTOM_MODE_LABELS[mode]) }))}
+                placeholder={t("Custom mode placeholder")}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Audience")}</FieldLabel>
+              <EnumAutocomplete
+                value={line.audience}
+                onChange={(next) => onChange({ audience: next })}
+                options={AUDIENCES.map((item) => ({ value: item, label: t(AUDIENCE_LABELS[item]) }))}
+                placeholder={t("Audience placeholder")}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Category")}</FieldLabel>
+              <EnumAutocomplete
+                value={line.category ?? ""}
+                onChange={(next) => onChange({ category: next })}
+                options={categoryOptions}
+                placeholder={t("Category placeholder")}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel className="font-semibold">{t("Process directions")}</FieldLabel>
+              <MultiEnumAutocomplete
+                values={line.processes}
+                options={PROCESS_KEYS.map((key) => ({
+                  value: key,
+                  label: t(PROCESS_LABELS[key]),
+                }))}
+                placeholder={t("Process directions placeholder")}
+                onChange={(next) => onChange(normalizeProcessFields(line, next))}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Material")}</FieldLabel>
+              <EnumAutocomplete
+                value={line.material}
+                onChange={(next) => onChange({ material: next })}
+                options={materialOptions}
+                placeholder={t("Material placeholder")}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Material color")}</FieldLabel>
+              <EnumAutocomplete
+                value={line.materialColor}
+                onChange={(next) => onChange({ materialColor: next })}
+                options={materialColorOptions}
+                placeholder={t("Material color placeholder")}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Hardness requirement")}</FieldLabel>
+              <EnumAutocomplete
+                value={line.hardness}
+                onChange={(next) => onChange({ hardness: next })}
+                options={hardnessOptions}
+                placeholder={t("Hardness placeholder")}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Weight")}</FieldLabel>
+              <InputWithAffixes
+                suffix="g"
+                value={line.weight}
+                onChange={(event) => onChange({ weight: event.target.value })}
+                placeholder={t("Weight placeholder")}
+              />
+            </Field>
+
+            <Field className="col-span-2">
+              <div className="grid grid-cols-3 gap-4">
+                <div className="min-w-0 space-y-2">
+                  <FieldLabel>{t("Length")}</FieldLabel>
+                  <InputWithAffixes
+                    type="number"
+                    suffix="mm"
+                    placeholder={t("Millimeter placeholder")}
+                    value={line.length}
+                    onChange={(event) => onChange({ length: event.target.value })}
+                  />
+                </div>
+                <div className="min-w-0 space-y-2">
+                  <FieldLabel>{t("Width")}</FieldLabel>
+                  <InputWithAffixes
+                    type="number"
+                    suffix="mm"
+                    placeholder={t("Millimeter placeholder")}
+                    value={line.width}
+                    onChange={(event) => onChange({ width: event.target.value })}
+                  />
+                </div>
+                <div className="min-w-0 space-y-2">
+                  <FieldLabel>{t("Height")}</FieldLabel>
+                  <InputWithAffixes
+                    type="number"
+                    suffix="mm"
+                    placeholder={t("Millimeter placeholder")}
+                    value={line.height}
+                    onChange={(event) => onChange({ height: event.target.value })}
+                  />
+                </div>
+              </div>
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Thickness")}</FieldLabel>
+              <InputWithAffixes
+                type="number"
+                suffix="mm"
+                placeholder={t("Millimeter placeholder")}
+                value={line.thickness}
+                onChange={(event) => onChange({ thickness: event.target.value })}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel className="font-semibold">{t("Quantity")}</FieldLabel>
+              <Input
+                type="number"
+                placeholder={t("Quantity placeholder")}
+                value={line.quantity}
+                onChange={(event) => onChange({ quantity: event.target.value })}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel className="font-semibold">{t("Delivery date")}</FieldLabel>
+              <DatePicker
+                id={`delivery-${index}`}
+                variant="field"
+                className="w-full"
+                value={line.deliveryDate || undefined}
+                onChange={(value) => onChange({ deliveryDate: value ?? "" })}
+                placeholder={t("Delivery date placeholder")}
+                zh={zh}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel className="font-semibold">{t("Target price")}</FieldLabel>
+              <InputWithAffixes
+                prefix={
+                  <Select
+                    value={line.priceCurrency}
+                    onValueChange={(priceCurrency) =>
+                      onChange({ priceCurrency: priceCurrency ?? "CNY" })
+                    }
+                  >
+                    <SelectTrigger aria-label={t("Currency")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="start" className="min-w-24">
+                      {REQUIREMENT_CURRENCIES.map((currency) => (
+                        <SelectItem key={currency} value={currency}>
+                          {currency}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                }
+                type="number"
+                placeholder={t("Target price placeholder")}
+                value={line.price}
+                onChange={(event) => onChange({ price: event.target.value })}
+              />
+            </Field>
+
+            <Field className="col-span-2">
+              <FieldLabel>{t("Color number")}</FieldLabel>
+              <Textarea
+                rows={3}
+                value={line.colorNo}
+                onChange={(event) => onChange({ colorNo: event.target.value })}
+                placeholder={t("Color number placeholder")}
+              />
+            </Field>
+
+            <Field className="col-span-2">
+              <FieldLabel>{t("Packaging method")}</FieldLabel>
+              <MultiEnumAutocomplete
+                values={line.packagingMethod ? line.packagingMethod.split(",").filter(Boolean) : []}
+                options={REQUIREMENT_PACKAGING_METHODS.map((method) => ({
+                  value: method,
+                  label: t(REQUIREMENT_PACKAGING_LABELS[method]),
+                }))}
+                placeholder={t("Packaging method placeholder")}
+                onChange={(next) => onChange({ packagingMethod: next.join(",") })}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field className="col-span-2">
+              <FieldLabel>{t("Packaging note")}</FieldLabel>
+              <Textarea
+                rows={5}
+                placeholder={t("Packaging note placeholder")}
+                value={line.packagingNote}
+                onChange={(event) => onChange({ packagingNote: event.target.value })}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Logo note")}</FieldLabel>
+              <Textarea
+                rows={3}
+                placeholder={t("Logo note placeholder")}
+                value={line.logoNote}
+                onChange={(event) => onChange({ logoNote: event.target.value })}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>{t("Accessories note")}</FieldLabel>
+              <Textarea
+                rows={3}
+                placeholder={t("Accessories note placeholder")}
+                value={line.accessoriesNote}
+                onChange={(event) => onChange({ accessoriesNote: event.target.value })}
+              />
+            </Field>
+
+            <Field className="col-span-2">
+              <FieldLabel>{t("Quality requirement")}</FieldLabel>
+              <Textarea
+                rows={3}
+                placeholder={t("Quality requirement placeholder")}
+                value={line.qualityRequirement}
+                onChange={(event) => onChange({ qualityRequirement: event.target.value })}
+              />
+            </Field>
+
+            <Field className="col-span-2">
+              <FieldLabel>{t("Functional requirement")}</FieldLabel>
+              <Textarea
+                rows={3}
+                placeholder={t("Functional requirement placeholder")}
+                value={line.functionalRequirement}
+                onChange={(event) => onChange({ functionalRequirement: event.target.value })}
+              />
+            </Field>
+
+            <Field className="col-span-2">
+              <FieldLabel>{t("Acceptance criteria")}</FieldLabel>
+              <Textarea
+                rows={3}
+                placeholder={t("Acceptance criteria placeholder")}
+                value={line.acceptanceCriteria}
+                onChange={(event) => onChange({ acceptanceCriteria: event.target.value })}
+              />
+            </Field>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * 产品需求录入（Repeater 卡片式，1:1 复刻 shadcn Form 06 Repeater 结构）。
  * 每条需求一张卡片，字段在卡片内纵向排布，避免横向滚动。
@@ -322,17 +819,27 @@ export function ProductRequirementForm({
   projectId?: string;
   onProgressChange?: (progress: ItemFormProgress) => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const zh = /^(zh|ch)/.test(i18n.language ?? "");
+  const { t } = useTranslation();
   const [lines, setLines] = useState<ProductRequirementLine[]>([emptyProductLine()]);
   const [submitting, setSubmitting] = useState(false);
   const [applying, setApplying] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [lostConfirmOpen, setLostConfirmOpen] = useState(false);
   const submittingRef = useRef(false);
   const masterApplySeq = useRef(0);
   const { data: products } = useProductMasters({ includeArchived: false });
+  const { tasks } = useTasks(projectId);
   const progress = useItemFormProgress(requirementProgressValues(lines), onProgressChange);
+
+  const quotationTask = tasks.find((task) => {
+    const title = (task.title ?? "").trim().toLowerCase();
+    const isPreview =
+      task.action === "quotation-preview" || ["发送报价", "send quotation"].includes(title);
+    return (
+      !isPreview &&
+      (task.action === "quotation" || ["价格核算", "price calculation"].includes(title))
+    );
+  });
+  const goQuotationHref = quotationTask ? `/issues/${quotationTask.id}?kind=task` : undefined;
 
   useEffect(() => {
     if (!taskId) return;
@@ -434,370 +941,23 @@ export function ProductRequirementForm({
 
   if (loading) return <Loading className="min-h-40" />;
 
-  const label = (map: Record<string, string>, key?: string) =>
-    key ? t(map[key] ?? key) : "—";
-  const materialColorOptions: EnumOption[] = MATERIAL_COLOR_VALUES.map((value) => ({
-    value,
-    label: t(MATERIAL_COLOR_LABELS[value]),
-  }));
-  const materialOptions: EnumOption[] = MATERIAL_VALUES.map((value) => ({
-    value,
-    label: value,
-  }));
-  const hardnessOptions: EnumOption[] = HARDNESS_VALUES.map((value) => ({
-    value,
-    label: value,
-  }));
-
   return (
     <form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
       {lines.map((line, index) => (
-        <Card
+        <RequirementLineCard
           key={line.id ?? line.localKey ?? "init"}
-          className="
-            rounded-2xl border border-black/[0.06] bg-card/80 ring-0 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_1px_3px_rgba(0,0,0,0.06)] backdrop-blur-sm
-            dark:border-white/10
-          "
-        >
-          <CardHeader className="border-b border-black/[0.06] dark:border-white/10">
-            <CardTitle className="tracking-tight">{t("Requirement")} {index + 1}</CardTitle>
-            <CardDescription>
-              {line.productId
-                ? t("Referencing product")
-                : t("New requirement")}
-            </CardDescription>
-            <CardAction>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                aria-label={t("Remove product")}
-                title={t("Remove product")}
-                onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </CardAction>
-          </CardHeader>
-
-          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field className="lg:col-start-2 lg:row-start-1">
-              <FieldLabel className="font-semibold">{t("Requirement name")}</FieldLabel>
-              <ProductAutocomplete
-                value={line.productId}
-                inputValue={line.name}
-                products={products}
-                placeholder={t("Search products...")}
-                onChange={(id) => {
-                  if (!id) {
-                    masterApplySeq.current += 1;
-                    setApplying(false);
-                  }
-                  patchLine(index, { productId: id ?? "" });
-                }}
-                onInputValueChange={(name) => patchLine(index, { name })}
-                onPick={(product) => void applyMasterFields(index, product.id)}
-              />
-            </Field>
-
-            <Field className="lg:col-start-3 lg:row-start-1">
-              <FieldLabel className="font-semibold">{t("Process directions")}</FieldLabel>
-              <MultipleSelector
-                value={line.processes.map((key) => ({
-                  value: key,
-                  label: t(PROCESS_LABELS[key]),
-                }))}
-                placeholder={t("Process directions placeholder")}
-                emptyIndicator={<p className="text-center text-sm">{t("No process selected")}</p>}
-                commandProps={{ label: t("Process directions") }}
-                defaultOptions={PROCESS_KEYS.map((key) => ({
-                  value: key,
-                  label: t(PROCESS_LABELS[key]),
-                }))}
-                onChange={(next) =>
-                  patchLine(
-                    index,
-                    normalizeProcessFields(line, next.map((option) => option.value)),
-                  )
-                }
-              />
-            </Field>
-
-            <Field className="lg:col-start-3 lg:row-start-3">
-              <FieldLabel>{t("Material")}</FieldLabel>
-              <EnumAutocomplete
-                value={line.material}
-                onChange={(next) => patchLine(index, { material: next })}
-                options={materialOptions}
-                placeholder={t("Material placeholder")}
-              />
-            </Field>
-
-            <Field className="lg:col-start-2 lg:row-start-4">
-              <FieldLabel>{t("Material color")}</FieldLabel>
-              <EnumAutocomplete
-                value={line.materialColor}
-                onChange={(next) => patchLine(index, { materialColor: next })}
-                options={materialColorOptions}
-                placeholder={t("Material color placeholder")}
-              />
-            </Field>
-
-            <Field className="lg:col-start-3 lg:row-start-4">
-              <FieldLabel>{t("Hardness requirement")}</FieldLabel>
-              <EnumAutocomplete
-                value={line.hardness}
-                onChange={(next) => patchLine(index, { hardness: next })}
-                options={hardnessOptions}
-                placeholder={t("Hardness placeholder")}
-              />
-            </Field>
-
-            <Field className="sm:col-span-2 lg:col-span-2 lg:col-start-2 lg:row-start-5">
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="min-w-0 space-y-2">
-                  <FieldLabel>{t("Length")}</FieldLabel>
-                  <Input
-                    type="number"
-                    placeholder={t("Millimeter placeholder")}
-                    value={line.length}
-                    onChange={(event) => patchLine(index, { length: event.target.value })}
-                  />
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <FieldLabel>{t("Width")}</FieldLabel>
-                  <Input
-                    type="number"
-                    placeholder={t("Millimeter placeholder")}
-                    value={line.width}
-                    onChange={(event) => patchLine(index, { width: event.target.value })}
-                  />
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <FieldLabel>{t("Height")}</FieldLabel>
-                  <Input
-                    type="number"
-                    placeholder={t("Millimeter placeholder")}
-                    value={line.height}
-                    onChange={(event) => patchLine(index, { height: event.target.value })}
-                  />
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <FieldLabel>{t("Thickness")}</FieldLabel>
-                  <Input
-                    type="number"
-                    placeholder={t("Millimeter placeholder")}
-                    value={line.thickness}
-                    onChange={(event) => patchLine(index, { thickness: event.target.value })}
-                  />
-                </div>
-              </div>
-            </Field>
-
-            {/* 定制模式 */}
-            <Field className="lg:col-start-2 lg:row-start-2">
-              <FieldLabel>{t("Custom mode")}</FieldLabel>
-              <EnumAutocomplete
-                value={line.customMode}
-                onChange={(next) => patchLine(index, { customMode: next })}
-                options={CUSTOM_MODES.map((mode) => ({ value: mode, label: t(CUSTOM_MODE_LABELS[mode]) }))}
-                placeholder={t("Custom mode placeholder")}
-              />
-            </Field>
-
-            {/* 受众 */}
-            <Field className="lg:col-start-3 lg:row-start-2">
-              <FieldLabel>{t("Audience")}</FieldLabel>
-              <EnumAutocomplete
-                value={line.audience}
-                onChange={(next) => patchLine(index, { audience: next })}
-                options={AUDIENCES.map((item) => ({ value: item, label: t(AUDIENCE_LABELS[item]) }))}
-                placeholder={t("Audience placeholder")}
-              />
-            </Field>
-
-            {/* 品类 */}
-            <Field className="lg:col-start-2 lg:row-start-3">
-              <FieldLabel>{t("Category")}</FieldLabel>
-              <Input
-                value={line.category ?? ""}
-                onChange={(event) => patchLine(index, { category: event.target.value })}
-                placeholder={t("Category placeholder")}
-              />
-            </Field>
-
-            {/* 包装方式 */}
-            <Field className="lg:col-start-3 lg:row-start-8">
-              <FieldLabel>{t("Packaging method")}</FieldLabel>
-              <Select
-                value={line.packagingMethod || "none"}
-                onValueChange={(next) =>
-                  next && patchLine(index, { packagingMethod: next === "none" ? "" : next })
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    {(selected) => (selected === "none" ? t("Not set") : label(REQUIREMENT_PACKAGING_LABELS, selected as string))}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">{t("Not set")}</SelectItem>
-                  {REQUIREMENT_PACKAGING_METHODS.map((item) => (
-                    <SelectItem key={item} value={item}>{t(REQUIREMENT_PACKAGING_LABELS[item])}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field className="sm:col-span-2 lg:col-span-2 lg:col-start-2 lg:row-start-9 lg:row-span-2">
-              <FieldLabel>{t("Packaging note")}</FieldLabel>
-              <Textarea
-                rows={5}
-                placeholder={t("Packaging note placeholder")}
-                value={line.packagingNote}
-                onChange={(event) => patchLine(index, { packagingNote: event.target.value })}
-              />
-            </Field>
-
-            {/* 数量 / 目标单价 / 交期 */}
-            <Field className="lg:col-start-2 lg:row-start-7">
-              <FieldLabel className="font-semibold">{t("Quantity")}</FieldLabel>
-              <Input
-                type="number"
-                placeholder={t("Quantity placeholder")}
-                value={line.quantity}
-                onChange={(event) => patchLine(index, { quantity: event.target.value })}
-              />
-            </Field>
-
-            <Field className="lg:col-start-3 lg:row-start-7">
-              <FieldLabel className="font-semibold">{t("Target price")}</FieldLabel>
-              <Input
-                type="number"
-                placeholder={t("Target price placeholder")}
-                value={line.price}
-                onChange={(event) => patchLine(index, { price: event.target.value })}
-              />
-            </Field>
-
-            <Field className="lg:col-start-2 lg:row-start-8">
-              <FieldLabel className="font-semibold">{t("Delivery date")}</FieldLabel>
-              <DatePicker
-                id={`delivery-${index}`}
-                variant="field"
-                className="w-full"
-                value={line.deliveryDate || undefined}
-                onChange={(value) => patchLine(index, { deliveryDate: value ?? "" })}
-                placeholder={t("Delivery date placeholder")}
-                zh={zh}
-              />
-            </Field>
-
-            {/* 需求参考图：多图，上传区复用文件动效，预览可查看/替换/删除 */}
-            <Field className="lg:col-start-1 lg:row-start-1 lg:row-span-2">
-              <FieldLabel>{t("Demand image")}</FieldLabel>
-              <MultiImageUploadField
-                aspect="aspect-video"
-                labelKey="Demand image"
-                value={line.demandImages}
-                onChange={(next) => patchLine(index, { demandImages: next })}
-              />
-            </Field>
-
-            <Field className="lg:col-start-1 lg:row-start-3 lg:row-span-2">
-              <FieldLabel>{t("Similar product image")}</FieldLabel>
-              <MultiImageUploadField
-                aspect="aspect-video"
-                labelKey="Similar product image"
-                value={line.similarImages}
-                onChange={(next) => patchLine(index, { similarImages: next })}
-              />
-            </Field>
-
-            <Field className="sm:col-span-2 lg:col-span-1 lg:col-start-1 lg:row-start-7 lg:row-span-2">
-              <FieldLabel>{t("Requirement files")}</FieldLabel>
-              <FileUploadMotion
-                compact
-                accept="image/*,application/pdf"
-                multiple
-                shellClassName="border-foreground/30"
-                emptyStateClassName="border-foreground/40"
-                value={line.attachments.map((file) => ({
-                  url: file.url,
-                  filename: file.name || file.url,
-                }))}
-                onUploaded={(files) =>
-                  patchLine(index, {
-                    attachments: [
-                      ...line.attachments,
-                      ...files.map((file) => ({
-                        fileType: "other",
-                        name: file.filename ?? file.name ?? file.url,
-                        url: file.url,
-                      })),
-                    ],
-                  })
-                }
-                onRemove={(fileIndex) =>
-                  patchLine(index, {
-                    attachments: line.attachments.filter((_, i) => i !== fileIndex),
-                  })
-                }
-              />
-            </Field>
-
-            <Field className="lg:col-start-1 lg:row-start-5 lg:row-span-2">
-              <FieldLabel>{t("Logo image")}</FieldLabel>
-              <MultiImageUploadField
-                aspect="aspect-video"
-                labelKey="Logo image"
-                value={line.logoImages}
-                onChange={(next) => patchLine(index, { logoImages: next })}
-              />
-            </Field>
-
-            <Field className="sm:col-span-2 lg:col-span-2 lg:col-start-2 lg:row-start-6">
-              <FieldLabel>{t("Logo note")}</FieldLabel>
-              <Textarea
-                rows={3}
-                placeholder={t("Logo note placeholder")}
-                value={line.logoNote}
-                onChange={(event) => patchLine(index, { logoNote: event.target.value })}
-              />
-            </Field>
-
-            <Field className="sm:col-span-2 lg:col-span-2 lg:col-start-2 lg:row-start-12">
-              <FieldLabel>{t("Accessories note")}</FieldLabel>
-              <Textarea
-                rows={3}
-                placeholder={t("Accessories note placeholder")}
-                value={line.accessoriesNote}
-                onChange={(event) => patchLine(index, { accessoriesNote: event.target.value })}
-              />
-            </Field>
-
-            <Field className="sm:col-span-2 lg:col-span-2 lg:col-start-2 lg:row-start-11">
-              <FieldLabel>{t("Quality requirement")}</FieldLabel>
-              <Input
-                placeholder={t("Quality requirement placeholder")}
-                value={line.qualityRequirement}
-                onChange={(event) => patchLine(index, { qualityRequirement: event.target.value })}
-              />
-            </Field>
-
-            {/* 备注 */}
-            <Field className="sm:col-span-2 lg:col-span-1 lg:col-start-1 lg:row-start-9 lg:row-span-4">
-              <FieldLabel>{t("Remark")}</FieldLabel>
-              <Textarea
-                className="min-h-20 w-full resize-y"
-                placeholder={t("Remark placeholder")}
-                value={line.description}
-                onChange={(event) => patchLine(index, { description: event.target.value })}
-              />
-            </Field>
-          </CardContent>
-        </Card>
+          line={line}
+          index={index}
+          products={products ?? []}
+          onChange={(patch) => patchLine(index, patch)}
+          onRemove={() => setLines((prev) => prev.filter((_, i) => i !== index))}
+          onApplyMaster={(id) => void applyMasterFields(index, id)}
+          onCancelApply={() => {
+            masterApplySeq.current += 1;
+            setApplying(false);
+          }}
+          goQuotationHref={goQuotationHref}
+        />
       ))}
 
       {!lines.length ? (
@@ -817,51 +977,22 @@ export function ProductRequirementForm({
           onClick={() =>
             setLines((prev) => [
               ...prev,
-              { ...emptyProductLine(), localKey: crypto.randomUUID() },
+              { ...emptyProductLine(), localKey: createRowKey() },
             ])
           }
         >
           <CirclePlus /> {t("Add product")}
         </Button>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={submitting || applying}
-            onClick={() => setLostConfirmOpen(true)}
-          >
-            {t("Lost order")}
-          </Button>
           <ButtonSaveDemo
+            loading={submitting}
             disabled={submitting || applying}
             onClick={() => void submit(itemFormIntentFromProgress(progress))}
           >
-            {submitting ? "…" : t("Save")}
+            {t("Save")}
           </ButtonSaveDemo>
         </div>
       </div>
-
-      <Dialog open={lostConfirmOpen} onOpenChange={setLostConfirmOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="font-heading">{t("Confirm lost order")}</DialogTitle>
-            <DialogDescription>{t("Lost order description")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="border-t-0 bg-transparent">
-            <DialogClose render={<Button variant="ghost" />}>{t("Cancel")}</DialogClose>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                setLostConfirmOpen(false);
-                void submit("cancelled");
-              }}
-            >
-              {t("Confirm lost order action")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </form>
   );
 }

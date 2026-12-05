@@ -111,7 +111,7 @@ export function PositionedToaster({
   children?: ReactNode;
 }) {
   return (
-    <ToastProvider toastManager={manager}>
+    <ToastProvider toastManager={manager} timeout={5000}>
       {children}
       <ToastPortal>
         <ToastViewport className={viewportClass[position]}>

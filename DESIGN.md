@@ -168,12 +168,23 @@ Omnix 是线上参考 demo 的 1:1 复刻，不是一次视觉再创作。视觉
 
 ### Hierarchy
 
-- **Title** (600, 20px)：详情页项目名、页面主标题（`text-xl`）。
-- **Body** (400, 14px)：表格主体、卡片标题、按钮文案（`text-sm`）。
-- **Label** (500, 12px)：表头、元信息、徽标、详情行标签（`text-xs`）。
-- **Input** (400, 16px，`md` 断点降 14px)：`client/src/components/ui/input.tsx` 的既有约定，不要统一改成 14px。
+- **Page title** (600, 20px)：列表页主标题（`text-xl` / `--text-title`）。
+- **Detail title** (600, 24px)：项目/事项详情 h1（`text-2xl` / `--text-detail-title`），与项目详情 1:1 契约一致。
+- **Body** (400, 14px)：表格主体、PMS 业务卡片标题、按钮默认文案（`text-sm` / `--text-body`）。官方 `CardTitle` 的 16px 是 1:1 组件例外。
+- **Label** (500, 12px)：表头、元信息、徽标、详情行标签（`text-xs` / `--text-label`）。
+- **Input** (400, 16px，`md` 断点降 14px)：`client/src/components/ui/input.tsx` 的既有约定（`--text-input`），不要统一改成 14px。
 
 **The No Resize Rule.** 不得为了「更醒目」擅自放大或缩小字号、行高、内边距。历史教训：迭代卡片曾被放大到 20px 标题 / 24px 状态点，随后按线上整页截图收敛回 14px / 14px 方块。任何调整必须附取证并说明差异项。
+
+**Registered font-size exceptions (2026-12-02).** 以下是已取证的 1:1 基线，不按通用字阶收敛，新增代码也不得主动复制：
+
+- 项目/事项详情 h1：24px（`text-2xl`），来源 `client/src/views/workspace/projects/detail.tsx`。
+- 官方 `CardTitle`：16px（`text-base`），来源 `client/src/components/ui/card.tsx`；PMS 业务卡片标题仍是 14px。
+- 按钮 `size="xs"`：12px；`size="sm"`：12.8px（`text-[0.8rem]`），来源 `client/src/components/ui/button.tsx`；default/lg/icon 仍为 14px。
+- PMS 计数徽标：10px（`text-[10px]`），来源 `client/src/views/workspace/pms.tsx`，仅用于 1:1 计数胶囊。
+- Ecommerce 1:1 仪表盘：9px SVG 轴标、11px 状态/辅助文案、18/24px 指标，来源 `client/src/views/dashboards/ecommerce/index.tsx`，仅该 Pro block 保留。
+
+皮肤 CSS 不得新增 px 字号；现有 `.cn-*` 覆盖继续以 `--text-*` 为唯一数值来源。语义 token 定义在 `client/src/css/globals.css` 的 `@theme`。
 
 **The Layout-Does-The-Explaining Rule.** 不用文字复述布局已表达的信息：`DialogDescription` 不复述标题，不渲染「选填 / 必填 / 已跳过」等次要标签，不写复述 Label 的 helper text；placeholder 用格式示例或产品口径引导语（如「为您的新需求取个项目名称」）。
 
@@ -215,19 +226,19 @@ Omnix 是线上参考 demo 的 1:1 复刻，不是一次视觉再创作。视觉
 
 ### Buttons
 
-紧凑、克制，hover 只换底色。变体 `default / outline / secondary / ghost / destructive / link`；尺寸 xs 24px、sm 28px、default 32px、lg 36px、icon 32px；字号 14px / 500；圆角 10px；`focus-visible` 用 `ring-3 ring-ring/50`，`disabled` 半透明且禁用指针。
+紧凑、克制，hover 只换底色。变体 `default / outline / secondary / ghost / destructive / link`；尺寸 xs 24px、sm 28px、default 32px、lg 36px、icon 32px；字号 14px / 500（default/lg/icon；xs/sm 例外见 Typography）；圆角 10px；`focus-visible` 用 `ring-3 ring-ring/50`，`disabled` 半透明且禁用指针。
 
 ### Cards / Containers
 
-14px 圆角、白底、1px 细边框或 `ring-1`。官方 `Card` 默认 `py-4`、`gap-4`、`text-sm`；`PmsCard` 默认 `py-0`，需要紧凑时用 `className` 覆盖，不改组件源码。
+14px 圆角、白底、1px 细边框或 `ring-1`。官方 `Card` 默认 `py-4`、`gap-4`、`text-sm`，`CardTitle` 为 16px/500（1:1 例外）；`PmsCard` 默认 `py-0`，需要紧凑时用 `className` 覆盖，不改组件源码。
 
 ### Inputs / Fields
 
-`Input` 为 32px 高、10px 圆角、`w-full`、`text-base`（md 起 14px）、placeholder 用 `muted-ink`；聚焦时边框 + `ring-3`。`Select` / `Textarea` 沿用同一尺寸基线。日期用 `DatePicker`（Popover + Calendar），不用原生 `input[type=date]`；下拉用工程内 `SelectField`，不在页面里直接用官方 `Select` / `SelectTrigger`。
+`Input` 为 32px 高、10px 圆角、`w-full`、`text-base`（md 起 14px）、placeholder 用 `muted-ink`；默认边框色是 `--input`。聚焦最终样式以 `client/src/css/globals.css` 的 `[data-slot="input"]` 覆盖为准：`border-primary` + 0px ring；皮肤里的 `.cn-input:focus-visible` ring-3 不得当作普通输入框的最终效果。需要前缀/后缀时用 `InputWithAffixes`（`components/ui/input-group.tsx`，内部复用 `InputGroup`），单位放 `suffix` / `prefix`，placeholder 只给数值示例；不要再把单位写进 placeholder，也不要手包 absolute span。`Select` / `Textarea` 沿用同一尺寸基线。日期用 `DatePicker`（Popover + Calendar），不用原生 `input[type=date]`；下拉用工程内 `SelectField`，不在页面里直接用官方 `Select` / `SelectTrigger`。
 
 ### Tables
 
-`PmsHeader` / `PmsRow` 为既有 1:1 件：表头 12px / 500，行 14px，`py-3`，`border-b` 分隔；头像 + 姓名组合固定尺寸。参考 demo 的列数即为目标列数，操作入口用 `group-hover/row` 在行内浮现，静态不新增「Actions」列。行末「点点点」菜单用 `DropdownMenu`（含 Sub / CheckboxItem / Separator / destructive 项），勾选标记在右侧。
+`PmsHeader` / `PmsRow` 为既有 1:1 件：表头 12px / 500（阶段页 14px / 500 为后续取证例外），行 14px，计数徽标 10px（1:1 例外），`py-3`，`border-b` 分隔；头像 + 姓名组合固定尺寸。参考 demo 的列数即为目标列数，操作入口用 `group-hover/row` 在行内浮现，静态不新增「Actions」列。行末「点点点」菜单用 `DropdownMenu`（含 Sub / CheckboxItem / Separator / destructive 项），勾选标记在右侧。
 
 ### Status Chips
 
@@ -270,9 +281,15 @@ Omnix 是线上参考 demo 的 1:1 复刻，不是一次视觉再创作。视觉
 - **Do** 用 `className` 覆盖尺寸/配色差异，用 `cn()` 合并，保留组件默认行为。
 - **Do** 按取证沿用字号、间距、圆角、状态色；新增字段放进既有对应区块，几何与相邻行一致。
 - **Do** 中英词条成对；所有可点击元素 `cursor-pointer`；hover 用颜色/透明度过渡，不造成布局位移。
-- **Do** `Autocomplete` / `Combobox` 的输入框必须带 `cn-input`，与同表单内 `Input` 的高度、圆角、边框和 focus ring 保持一致；聚焦时不得额外加深边框或画出更粗/更圆的轮廓。
+- **Do** `Autocomplete` / `Combobox` 的输入框必须带 `cn-input`，并在 `globals.css` 用独立的 `[data-slot="autocomplete-input"]` 规则沿用 Input 的聚焦契约，保持 `[data-slot="input"]` 原规则不变：未聚焦 `border-input`，聚焦 `border-primary` + ring 0；验收以浏览器最终 computed style 为准，不能只看组件 class 或皮肤 `.cn-input:focus-visible`。
+- **Do** 行内编辑（`InlineEdit` / `LineInput`）只保留 1px 底横线，颜色用 `--input`（`border-b-input!`），与输入框默认边框色一致；不得改用 `--border`、加圆角或 focus ring。
+- **Do** 业务表单里的多选统一用 `Autocomplete` 的 `multiple` 模式（`AutocompleteMultiInput`）：选中项以固定单行 tag 展示并支持 X 删除；一行放不下时用与 tag 同样式的省略号图标（`MoreHorizontalIcon`）溢出 tag 表示剩余项（`title` 列出隐藏项），禁止横向滚动或换行撑高；选中后不显示 placeholder，容器高度固定 36px；`MultipleSelector` 只保留给存量 demo，不用于新业务表单。
+- **Do** 数字单位字段用 `InputWithAffixes`：克重用 `suffix="g"`、长宽高/厚度用 `suffix="mm"`，placeholder 用「数值/Value」这类通用占位，不写具体数字以免被当成真实数据；边框与聚焦态必须和 Input 一致，禁止在 placeholder 里重复单位或手写绝对定位 addon。
+- **Do** 目标单价仿 Ant Design addonBefore：用 `InputWithAffixes` 的 `prefix` 传币种 `Select`（CNY/USD），单一外框内一段内分隔线，不出现两个割裂的输入框；前缀样式由组件层负责——`[data-slot="input-affix-prefix"]` 里的 `SelectTrigger` 已收敛为无边框/无背景/无 ring，聚焦或下拉展开时外框与分段线同为 `--primary`（`globals.css` 无层 `[data-slot="input-affix"]` 规则）。禁止在页面里写 `!` 覆盖、给 trigger 手写任意属性宽高或往 `<input>` 里塞按钮。数值仍存 `price`，币种存 `processRequirements.priceCurrency`，默认 CNY；前缀不另起标签或说明文字。
 - **Do** 验收 `tsc` / `lint` 0 error、浏览器逐项 diff、0 pageerror，并覆盖 boxed/full 与多视口。
+- **Do** 已上传文件与图片统一用 `FileUploadMotion` 的横条条目（`file-upload-01.tsx` 的 `FileItem`）：左侧 40px 缩略图（非图片用 `FileText` 图标），右侧文件名 + 第二行「上传日期 · 文件大小」，删除按钮固定为右上角 `X` 图标（绝对定位，不占文字宽度）。整条可点击查看：图片走 Lightbox，其它文件新窗口打开。历史记录只有 URL 时用 `HEAD` 读 `content-length` / `last-modified` 补齐，不改数据契约；禁止再用网格大图卡片或文字 `×` 作为删除。
 - **Do** 线上站点暂停时用归档截图 / 官网 preview 继续取证，并如实登记 `needs_reverify`。
+- **Do** 保存/确认主按钮统一用 `ButtonSaveDemo`（`components/shadcn-dashboard/button/button-10.tsx`）；提交中传 `loading`，图标从 `CheckCheck` 换成旋转的 `Loader2` 并自动禁用，文案保持「保存 / Save」，不要再写 `submitting ? "…"` 这类省略号占位。
 
 ### Don't:
 
@@ -1007,3 +1024,35 @@ Omnix 是线上参考 demo 的 1:1 复刻，不是一次视觉再创作。视觉
   - `issues/index.tsx`：`all` 改用 `useIssues(projectId)`（后端）；`create()` 改用 `createIssue()`（不再写 localStorage）；`labelIds` 访问加 `?? []` 兼容后端缺字段；加载态加 issuesLoading。
   - `detail.tsx`：加 `useIssues(id)` → `dbIssues`；`data.issues`、`projectProgress`、`nextIssueNumber` 全部由 `snap.issues` 改用 `dbIssues`；data useMemo 依赖加 dbIssues。
 - 验收：项目详情 Issues tab 计数 `Issues (1)`（与实际后端问题数一致）、列表显示问题行 #501；tsc 0 错误、lint 0 error（3 既有 warning）、build 通过、0 console error。
+
+### Autocomplete 边框与 Input 对齐、行内编辑横线取 Input 边框色（2026-12-03）
+
+- 需求：Autocomplete 输入框边框样式与输入框一致；标题/描述刚修改的横线颜色与输入框边框色一致。
+- 根因：`globals.css` 的 `[data-slot="input"]:focus-visible` 是无层覆盖，压过 `style-vega.css` 的 `.cn-input:focus-visible`；Autocomplete 的 slot 不在该覆盖内，最终落在 `--ring` + 3px ring，而 Input 落在 `--primary` + 0px ring。行内编辑误用 `--border`，与 Input 的 `--input` 不是同一 token。
+- 改动：`client/src/css/globals.css` 保持 `[data-slot="input"]` 原规则不变，仅新增同值的 `[data-slot="autocomplete-input"]` 聚焦覆盖；`client/src/components/shadcn-dashboard/input/line-edit-styles.ts` 与 `inline-edit.tsx` 把底横线由 `border-b-border!` 改为 `border-b-input!`，保留单行、无圆角、无 ring。
+- 验收：浏览器 computed style — 未聚焦两者 `borderColor=lab(90.952 0 -0.0000119209)`、`borderWidth=1px`、`borderRadius=8px`、同一 `box-shadow`；强制 `:focus-visible` 后两者 `borderColor=lab(1.88815 0.256047 -5.3124)`、ring width `0px`，逐项相等。编辑态标题与 `LineInput` 的 `borderBottomColor` 均等于 Input 的 `lab(90.952 0 -0.0000119209)`，且其余三边 0px、radius 0、无 ring。
+- 门禁：tsc --noEmit 0 错误；lint 0 error（2 条既有 `Search.tsx` warning）；build 通过；`git diff --check` 通过；重新加载后 0 console error。
+
+### Autocomplete 多选模式替换工艺方向 MultipleSelector（2026-12-03）
+
+- 需求：工艺方向多选选中后不要重复显示 placeholder；多选框不能把表单/表格撑开；在 Autocomplete 组件上增加多选模式并替换 `MultipleSelector`。
+- 改动：`client/src/components/ui/autocomplete.tsx` 增加 `multiple / values / defaultValues / onValuesChange` 与 `AutocompleteMultiInput`；选中项以单行 tag 展示并可逐个 X 删除，选中后清空搜索文本并隐藏 placeholder，选择后下拉保持展开；`AutocompleteItem` 在多选态按 `selectedValues` 标记选中。
+- 产品需求表单：`MultiEnumAutocomplete` 基于 Autocomplete 实现工艺方向，`normalizeProcessFields` 仍按枚举 key 回写；移除 `MultipleSelector` import，不再用会换行的 chip 容器。
+- 验收：浏览器实测 0→4 个 tag 时多选容器高度始终 36px、无换行撑高，选中后 placeholder 从「可多选，如搪胶、注塑」变为 `null`，tag X 可删除且下拉选中态同步；tsc --noEmit 0 错误、lint 0 error（2 条既有 `Search.tsx` warning）、build 通过、`git diff --check` 通过、0 console error。
+
+### Autocomplete 多选溢出 tag（2026-12-03）
+
+- 需求：多选 tag 超过一行可用宽度时显示省略号图标（`MoreHorizontalIcon`）tag，不允许横向滚动或换行把表格/表单撑开。
+- 改动：`AutocompleteMultiInput` 用隐藏的等宽测量行（tag + 省略号图标）和 `ResizeObserver` 计算当前可见 tag 数；测量行只用纯 span 占位，不渲染可聚焦删除按钮，避免重复暴露可访问控件。实际行只渲染可见 tag、溢出图标 tag 与最小输入区，图标 tag 的 `title` 列出隐藏项。保留 tag X 删除、选中后隐藏 placeholder、下拉保持展开的既有行为。
+- 约束：溢出 tag 必须复用普通 tag 的 border / bg / radius / text-xs 样式，容器固定 36px；验收以浏览器 computed height 与相邻控件一致为准。
+
+### 产品需求表单字段顺序与布局（2026-12-03）
+
+- 填写顺序按「从上到下、从左到右」固定为：需求名称 → 定制模式 → 受众 → 品类 → 工艺方向 → 材质 → 原料颜色 → 硬度要求 → 克重 → 长/宽/高 → 厚度 → 数量 → 交期 → 目标单价 → 色号要求（`Textarea`，整行）→ 包装方式（多选，整行）→ 包装要求 → Logo 说明 → 配件说明 → 品质要求 → 功能要求 → 验收标准。
+- 包装长/宽/高从需求表单移除；底层 `packagingSize` 字段与回写契约保留用于兼容历史数据，不在表单渲染、不要求用户填写。
+- 目标单价保留在交期同排右侧，计入进度与完成校验。包装方式用 `MultiEnumAutocomplete` 多选，选中值以逗号拼接存回 `packagingMethod` 字符串，兼容后端 `@IsString()` 契约；整行显示在色号要求后、包装要求前。
+- `CardContent` 的左右两栏布局（左侧图片/备注，右侧字段）必须保持不变；只在右侧字段区调整顺序与排布。右侧用 `grid grid-cols-2 gap-3` 两列，需求名称与长/宽/高整行，其余字段按清单从上到下、从左到右排列。
+- 下半区仍在右侧同一两列栅格：包装要求整行，Logo 说明 / 配件说明同排，品质要求 / 功能要求 / 验收标准各整行；品质要求用文本域与其他说明项对齐。禁止为追求三列而改动外层左右分栏。
+- 品类用 `EnumAutocomplete` 单选，固定选项为婴儿玩具 / 经典玩具 / 益智玩具 / 潮玩&盲盒 / 婴童用品；`value` 继续存中文品类名，兼容历史自由文本数据。色号要求用与包装要求同类的 `Textarea`（3 行）并整行显示在目标单价后、包装方式前，placeholder 用「身体：色号；脸：色号；头部：色号」示范按部位标注对应色号，不写具体潘通色号以免被误当成真实数据。
+- 事项表单底部不再渲染「输单」按钮及确认弹窗；输单入口统一在事项详情，表单只保留添加产品与保存。
+- 验收以 DOM 顺序和浏览器视觉顺序同时核对，禁止改回旧顺序或重新加入包装尺寸字段。

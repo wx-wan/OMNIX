@@ -2,6 +2,7 @@
 
 import { createElement, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { lineEditSurfaceClassName } from "./line-edit-styles";
 
 type InlineEditProps = {
   /** 当前纯文本（用于判断变化）。 */
@@ -14,15 +15,14 @@ type InlineEditProps = {
   as?: "h1" | "h2" | "h3" | "p" | "span";
   /** 无障碍标签。 */
   label?: string;
-  /** 编辑态底部横线颜色类名（默认 shadcn ring 色）。 */
+  /** 编辑态底部横线颜色类名，需指定 bottom 方向以免覆盖线宽（默认 hairline）。 */
   underlineClassName?: string;
   className?: string;
 };
 
 /**
- * shadcn 风格内联编辑：点击后保持原文本样式（不出现输入框），底部显示灰色横线表示编辑态，
- * 带 shadcn 标准 focus ring；blur / Enter 提交，Escape 取消。
- * 空值占位用 CSS 伪元素，编辑态清空后依然可见，且不污染 DOM/textContent。
+ * 公共内联编辑：点击后保持原文本样式（不出现带圆角的输入框），仅显示底部一条直线表示编辑态。
+ * blur / Enter 提交，Escape 取消。空值占位用 CSS 伪元素，编辑态清空后依然可见，且不污染 DOM/textContent。
  */
 export function InlineEdit({
   value,
@@ -30,7 +30,7 @@ export function InlineEdit({
   onCommit,
   as = "span",
   label,
-  underlineClassName = "border-ring/50",
+  underlineClassName = "border-b-input!",
   className,
 }: InlineEditProps) {
   const ref = useRef<HTMLElement>(null);
@@ -90,14 +90,11 @@ export function InlineEdit({
         }
       },
       className: cn(
-        "rounded-sm outline-none transition-all duration-150",
+        "outline-none transition-all duration-150",
         // 空值占位：CSS 伪元素，不进入 DOM，编辑态清空后依然可见
         "empty:before:text-muted-foreground/60 empty:before:content-[attr(data-placeholder)]",
         editing
-          ? cn(
-              "border-b-2 bg-transparent focus-visible:ring-3 focus-visible:ring-ring/20",
-              underlineClassName
-            )
+          ? cn(lineEditSurfaceClassName, underlineClassName)
           : "cursor-pointer hover:bg-accent/60",
         className
       ),

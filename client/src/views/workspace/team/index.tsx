@@ -12,7 +12,11 @@ import {
   updateRecord,
 } from "src/api/workspace/project-stages";
 import type { WsTeam } from "src/types/apps/workspace";
-import { Button } from "@/components/ui/button";
+import { useTasks } from "src/api/tasks/use-tasks";
+import { useIssues } from "src/api/issues/use-issues";
+import { projectProgress } from "src/api/workspace/project-progress";
+import { progressText } from "@/components/shared/pms-progress";
+import Button22 from "@/components/shadcn-dashboard/button/button-22";
 import {
   PmsAvatar,
   PmsCard,
@@ -36,6 +40,8 @@ const SORTS = ["Name", "People", "Live projects", "Founded"];
 export default function TeamPage() {
   const { t } = useTranslation();
   const { snap, user, isLoading } = useWorkspace();
+  const { tasks } = useTasks();
+  const { issues } = useIssues();
   const [params, setParams] = useSearchParams();
   const teamId = params.get("team");
   const [query, setQuery] = useState("");
@@ -126,7 +132,7 @@ export default function TeamPage() {
                 {projects.map((project) => (
                   <div key={project.id} className="text-xs">
                     {project.name}
-                    <span className="ms-2 text-muted-foreground">{project.progress}%</span>
+                    <span className="ms-2 text-muted-foreground">{progressText(projectProgress(project.id, tasks, issues))}</span>
                   </div>
                 ))}
               </div>
@@ -146,18 +152,15 @@ export default function TeamPage() {
               >
                 {selected.memberIds.includes(CURRENT_USER_ID) ? t("Joined") : t("Join team")}
               </button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                aria-label={t("Delete team")}
+              <Button22
+                className="h-8"
                 onClick={() => {
                   removeRecord("teams", selected.id);
                   setParams({});
                 }}
               >
                 {t("Delete team")}
-              </Button>
+              </Button22>
             </div>
           </div>
         </PmsCard>

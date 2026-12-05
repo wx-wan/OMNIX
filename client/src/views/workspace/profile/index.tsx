@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
+import Button22, { DeleteConfirmPopover } from "@/components/shadcn-dashboard/button/button-22";
 import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Eye } from "lucide-react";
 import {
@@ -303,14 +304,15 @@ export default function ProfilePage() {
                   {t("Permanently remove your account from this workspace")}
                 </p>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive"
-                onClick={() => setDeleteOpen(true)}
+              <DeleteConfirmPopover
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                title={t("Delete account")}
+                description={t("Permanently remove your account from this workspace")}
+                onConfirm={() => setDeleteOpen(false)}
               >
-                {t("Delete account")}
-              </Button>
+                <Button22 animated={false} />
+              </DeleteConfirmPopover>
             </div>
           </CardContent>
         </Card>
@@ -333,24 +335,6 @@ export default function ProfilePage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("Delete account")}</DialogTitle>
-            <DialogDescription>
-              {t("Permanently remove your account from this workspace")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
-              {t("Cancel")}
-            </Button>
-            <Button variant="destructive" onClick={() => setDeleteOpen(false)}>
-              {t("Delete")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

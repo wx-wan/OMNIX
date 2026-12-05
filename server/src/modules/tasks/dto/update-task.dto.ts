@@ -4,7 +4,9 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
 } from "class-validator";
 
 // 任务更新：全部可选，未传字段保持不变
@@ -21,6 +23,13 @@ export class UpdateTaskDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  /** 事项表单逐控件进度（0–100）。 */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  progress?: number;
 
   @IsOptional()
   @IsString()

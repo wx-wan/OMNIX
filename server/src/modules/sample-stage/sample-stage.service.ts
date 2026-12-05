@@ -2,9 +2,11 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import {
+  CreateDesignConfirmationDto,
   CreateDesignOrderDto,
   CreateSampleOrderDto,
   CreateSampleRequestDto,
+  UpdateDesignConfirmationDto,
   UpdateDesignOrderDto,
   UpdateSampleOrderDto,
   UpdateSampleRequestDto,
@@ -42,6 +44,31 @@ const toDetails = (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
+
+/** 完成周期（天）：实际完成时间 − 交稿日期，负数表示提前完成。 */
+const cycleDays = (dueDate: Date | null, actualCompletedAt: Date | null) => {
+  if (!dueDate || !actualCompletedAt) return null;
+  const diff = actualCompletedAt.getTime() - dueDate.getTime();
+  return Math.round(diff / 86400000);
+};
+
+/** 上传附件：统一为 {name, url, uploadedAt?} 列表；uploadedAt 为上传时间。 */
+const toUploadItems = (value: unknown): { name: string; url: string; uploadedAt?: string }[] => {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const record = item as Record<string, unknown>;
+      const url = typeof record.url === "string" ? record.url : "";
+      const name =
+        typeof record.name === "string" && record.name
+          ? record.name
+          : url.split("/").pop() || "file";
+      const uploadedAt = typeof record.uploadedAt === "string" ? record.uploadedAt : undefined;
+      return uploadedAt ? { name, url, uploadedAt } : { name, url };
+    })
+    .filter((item): item is { name: string; url: string; uploadedAt?: string } => item !== null);
+};
 
 @Injectable()
 export class SampleStageService {
@@ -130,7 +157,8 @@ export class SampleStageService {
       include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
       orderBy: { createdAt: "desc" },
     });
-    return rows.map((row) => this.designOrderDto(row));
+    const feeStates = await Promise.all(rows.map((row) => this.sampleFeeState(row.projectId)));
+    return rows.map((row, index) => this.designOrderDto(row, feeStates[index]));
   }
 
   async getDesignOrder(id: string) {
@@ -139,7 +167,7 @@ export class SampleStageService {
       include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
     });
     if (!row) throw new NotFoundException(`Design order ${id} not found`);
-    return this.designOrderDto(row);
+    return this.designOrderDto(row, await this.sampleFeeState(row.projectId));
   }
 
   async createDesignOrder(dto: CreateDesignOrderDto, actorId?: string) {
@@ -152,9 +180,10 @@ export class SampleStageService {
         projectProductId: dto.projectProductId,
         sourceTaskId: dto.sourceTaskId ?? null,
         productId: product.productId,
-        productName: product.customerProductName || product.product?.name || null,
+        productName: dto.productName?.trim() || product.customerProductName || product.product?.name || null,
         productType: workType === "3d" ? "新品3D开发（设计）" : "新品开发（设计）",
         workType,
+        developmentTarget: dto.developmentTarget ?? null,
         taskCategory: dto.taskCategory ?? null,
         deliverables: dto.deliverables ?? null,
         details: json(dto.details),
@@ -164,7 +193,8 @@ export class SampleStageService {
       },
       include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
     });
-    return this.designOrderDto(row);
+    await this.syncDevelopmentInfo(row.id);
+    return this.designOrderDto(row, await this.sampleFeeState(row.projectId));
   }
 
   async updateDesignOrder(id: string, dto: UpdateDesignOrderDto) {
@@ -172,7 +202,6 @@ export class SampleStageService {
     const product = dto.projectProductId
       ? await this.ensureProjectProduct(dto.projectProductId)
       : null;
-    const workType = dto.workType;
     const data: Prisma.DesignOrderUncheckedUpdateInput = {
       ...(dto.projectId !== undefined ? { projectId: dto.projectId } : {}),
       ...(product
@@ -180,16 +209,12 @@ export class SampleStageService {
             projectProductId: product.id,
             projectId: dto.projectId || product.projectId,
             productId: product.productId,
-            productName: product.customerProductName || product.product?.name || null,
           }
         : {}),
+      ...(dto.productName !== undefined ? { productName: dto.productName.trim() || null } : {}),
       ...(dto.sourceTaskId !== undefined ? { sourceTaskId: dto.sourceTaskId } : {}),
-      ...(workType !== undefined
-        ? {
-            workType,
-            productType: workType === "3d" ? "新品3D开发（设计）" : "新品开发（设计）",
-          }
-        : {}),
+      ...(dto.workType !== undefined ? { workType: dto.workType } : {}),
+      ...(dto.developmentTarget !== undefined ? { developmentTarget: dto.developmentTarget } : {}),
       ...(dto.taskCategory !== undefined ? { taskCategory: dto.taskCategory } : {}),
       ...(dto.deliverables !== undefined ? { deliverables: dto.deliverables } : {}),
       ...(dto.details !== undefined ? { details: json(dto.details) } : {}),
@@ -201,7 +226,271 @@ export class SampleStageService {
       data,
       include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
     });
-    return this.designOrderDto(row);
+    await this.syncDevelopmentInfo(row.id);
+    return this.designOrderDto(row, await this.sampleFeeState(row.projectId));
+  }
+
+  // —— 设计确认（业务确认上一个设计单） ——
+  async listDesignConfirmations(filters: StageFilters) {
+    const rows = await this.prisma.designConfirmation.findMany({
+      where: {
+        deletedAt: null,
+        ...(filters.projectId ? { projectId: filters.projectId } : {}),
+        ...(filters.sourceTaskId ? { sourceTaskId: filters.sourceTaskId } : {}),
+        ...(filters.projectProductId ? { projectProductId: filters.projectProductId } : {}),
+      },
+      include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map((row) => this.designConfirmationDto(row));
+  }
+
+  async getDesignConfirmation(id: string) {
+    const row = await this.prisma.designConfirmation.findFirst({
+      where: { id, deletedAt: null },
+      include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
+    });
+    if (!row) throw new NotFoundException(`Design confirmation ${id} not found`);
+    return this.designConfirmationDto(row);
+  }
+
+  async createDesignConfirmation(dto: CreateDesignConfirmationDto, actorId?: string) {
+    const order = await this.resolveDesignOrder(dto);
+    const derived = await this.deriveDesignConfirmation(
+      dto.sourceTaskId ?? null,
+      dto.designDrafts,
+      null,
+    );
+    const row = await this.prisma.designConfirmation.create({
+      data: {
+        number: await this.nextNumber("DC", this.prisma.designConfirmation),
+        projectId: dto.projectId || order?.projectId || null,
+        projectProductId: dto.projectProductId || order?.projectProductId || null,
+        sourceTaskId: dto.sourceTaskId ?? null,
+        designOrderId: order?.id ?? null,
+        designOrderSnapshot: order ? json(this.designOrderSnapshot(order)) : Prisma.JsonNull,
+        contentConfirmed: dto.contentConfirmed ?? false,
+        designFiles: dto.designFiles ? json(dto.designFiles) : Prisma.JsonNull,
+        designDrafts: dto.designDrafts ? json(dto.designDrafts) : Prisma.JsonNull,
+        dueDate: derived.dueDate,
+        actualCompletedAt: derived.actualCompletedAt,
+        cycleDays: cycleDays(derived.dueDate, derived.actualCompletedAt),
+        businessConfirmResult: dto.businessConfirmResult ?? null,
+        businessConfirmRemark: dto.businessConfirmRemark ?? null,
+        businessConfirmedBy: dto.businessConfirmResult ? actorId ?? null : null,
+        businessConfirmedAt: dto.businessConfirmResult ? new Date() : null,
+        status: derived.taskStatus ?? "pending",
+        delayReason: dto.delayReason ?? null,
+        remark: dto.remark ?? null,
+        createdBy: actorId ?? null,
+      },
+      include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
+    });
+    await this.syncDesignOrderApproval(row.designOrderId, dto.businessConfirmResult ?? null);
+    return this.designConfirmationDto(row);
+  }
+
+  async updateDesignConfirmation(id: string, dto: UpdateDesignConfirmationDto) {
+    const existing = await this.ensureDesignConfirmation(id);
+    const order =
+      dto.designOrderId !== undefined
+        ? await this.resolveDesignOrder({ ...dto, designOrderId: dto.designOrderId })
+        : null;
+    const derived = await this.deriveDesignConfirmation(
+      dto.sourceTaskId !== undefined ? dto.sourceTaskId ?? null : existing.sourceTaskId,
+      dto.designDrafts !== undefined ? dto.designDrafts : existing.designDrafts,
+      existing.dueDate,
+    );
+    const data: Prisma.DesignConfirmationUncheckedUpdateInput = {
+      ...(dto.projectId !== undefined ? { projectId: dto.projectId } : {}),
+      ...(dto.projectProductId !== undefined ? { projectProductId: dto.projectProductId } : {}),
+      ...(dto.sourceTaskId !== undefined ? { sourceTaskId: dto.sourceTaskId } : {}),
+      ...(order
+        ? {
+            designOrderId: order.id,
+            designOrderSnapshot: json(this.designOrderSnapshot(order)),
+          }
+        : {}),
+      ...(dto.contentConfirmed !== undefined ? { contentConfirmed: dto.contentConfirmed } : {}),
+      ...(dto.designFiles !== undefined ? { designFiles: json(dto.designFiles) } : {}),
+      ...(dto.designDrafts !== undefined ? { designDrafts: json(dto.designDrafts) } : {}),
+      dueDate: derived.dueDate,
+      actualCompletedAt: derived.actualCompletedAt,
+      ...(derived.taskStatus ? { status: derived.taskStatus } : {}),
+      ...(dto.businessConfirmResult !== undefined
+        ? {
+            businessConfirmResult: dto.businessConfirmResult ?? null,
+            businessConfirmedAt: dto.businessConfirmResult ? new Date() : existing.businessConfirmedAt,
+          }
+        : {}),
+      ...(dto.businessConfirmRemark !== undefined
+        ? { businessConfirmRemark: dto.businessConfirmRemark ?? null }
+        : {}),
+      ...(dto.delayReason !== undefined ? { delayReason: dto.delayReason ?? null } : {}),
+      ...(dto.remark !== undefined ? { remark: dto.remark ?? null } : {}),
+      cycleDays: cycleDays(derived.dueDate, derived.actualCompletedAt),
+    };
+    const row = await this.prisma.designConfirmation.update({
+      where: { id },
+      data,
+      include: { projectProduct: { select: PROJECT_PRODUCT_SELECT } },
+    });
+    if (dto.businessConfirmResult !== undefined) {
+      await this.syncDesignOrderApproval(
+        row.designOrderId,
+        dto.businessConfirmResult ?? null,
+      );
+    }
+    return this.designConfirmationDto(row);
+  }
+
+  /** 业务确认通过 → 被确认设计单置为 approved，未通过 → rejected。 */
+  private async syncDesignOrderApproval(
+    designOrderId: string | null,
+    result: string | null,
+  ) {
+    if (!designOrderId) return;
+    const status = result === "passed" ? "approved" : result ? "rejected" : null;
+    if (!status) return;
+    await this.prisma.designOrder.updateMany({
+      where: { id: designOrderId, deletedAt: null },
+      data: { status },
+    });
+    await this.syncDevelopmentInfo(designOrderId);
+  }
+
+  /** 被确认的设计单：显式指定优先，否则取同项目产品最近一张。 */
+  private async resolveDesignOrder(dto: {
+    designOrderId?: string;
+    projectId?: string;
+    projectProductId?: string;
+  }) {
+    if (dto.designOrderId) {
+      const row = await this.prisma.designOrder.findFirst({
+        where: { id: dto.designOrderId, deletedAt: null },
+      });
+      if (!row) throw new BadRequestException(`Design order ${dto.designOrderId} not found`);
+      return row;
+    }
+    if (!dto.projectProductId) return null;
+    return this.prisma.designOrder.findFirst({
+      where: {
+        projectProductId: dto.projectProductId,
+        deletedAt: null,
+        ...(dto.projectId ? { projectId: dto.projectId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  /**
+   * 三个字段由系统派生，不接受手填：
+   * 交稿日期跟随设计稿上传记录（取最近一次 uploadedAt），实际完成时间与完成状态取所属事项。
+   */
+  private async deriveDesignConfirmation(
+    sourceTaskId: string | null,
+    designDrafts: unknown,
+    fallbackDueDate: Date | null,
+  ) {
+    const task = sourceTaskId
+      ? await this.prisma.task.findUnique({
+          where: { id: sourceTaskId },
+          select: { status: true, completedAt: true },
+        })
+      : null;
+    const drafts = toUploadItems(designDrafts);
+    const uploadTimes = drafts
+      .map((item) => (item.uploadedAt ? Date.parse(item.uploadedAt) : Number.NaN))
+      .filter((time) => !Number.isNaN(time));
+    const latestUpload = uploadTimes.length ? new Date(Math.max(...uploadTimes)) : null;
+    return {
+      dueDate: latestUpload ?? (drafts.length ? fallbackDueDate ?? new Date() : null),
+      actualCompletedAt: task?.completedAt ?? null,
+      taskStatus: task?.status ?? null,
+    };
+  }
+
+  /** 确认留痕：保存设计单关键内容快照，避免后续变更影响已确认记录。 */
+  private designOrderSnapshot(order: {
+    id: string;
+    number: string | null;
+    workType: string;
+    developmentTarget: string | null;
+    deliverables: string | null;
+    details: unknown;
+    dueDate: Date | null;
+    status: string;
+  }) {
+    return {
+      id: order.id,
+      number: order.number,
+      workType: order.workType,
+      developmentTarget: order.developmentTarget,
+      deliverables: order.deliverables,
+      details: toDetails(order.details),
+      dueDate: toIso(order.dueDate),
+      status: order.status,
+    };
+  }
+
+  private async ensureDesignConfirmation(id: string) {
+    const row = await this.prisma.designConfirmation.findFirst({
+      where: { id, deletedAt: null },
+    });
+    if (!row) throw new NotFoundException(`Design confirmation ${id} not found`);
+    return row;
+  }
+
+  private designConfirmationDto(row: {
+    id: string;
+    number: string | null;
+    projectId: string | null;
+    projectProductId: string | null;
+    projectProduct?: unknown;
+    sourceTaskId: string | null;
+    designOrderId: string | null;
+    designOrderSnapshot: unknown;
+    contentConfirmed: boolean;
+    designFiles: unknown;
+    designDrafts: unknown;
+    dueDate: Date | null;
+    actualCompletedAt: Date | null;
+    cycleDays: number | null;
+    businessConfirmResult: string | null;
+    businessConfirmRemark: string | null;
+    businessConfirmedBy: string | null;
+    businessConfirmedAt: Date | null;
+    status: string;
+    delayReason: string | null;
+    remark: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }) {
+    return {
+      id: row.id,
+      number: row.number,
+      projectId: row.projectId,
+      projectProductId: row.projectProductId,
+      projectProduct: this.projectProductDto(row.projectProduct),
+      sourceTaskId: row.sourceTaskId,
+      designOrderId: row.designOrderId,
+      designOrderSnapshot: toDetails(row.designOrderSnapshot),
+      contentConfirmed: row.contentConfirmed,
+      designFiles: toUploadItems(row.designFiles),
+      designDrafts: toUploadItems(row.designDrafts),
+      dueDate: toIso(row.dueDate),
+      actualCompletedAt: toIso(row.actualCompletedAt),
+      cycleDays: row.cycleDays,
+      businessConfirmResult: row.businessConfirmResult,
+      businessConfirmRemark: row.businessConfirmRemark,
+      businessConfirmedBy: row.businessConfirmedBy,
+      businessConfirmedAt: toIso(row.businessConfirmedAt),
+      status: row.status,
+      delayReason: row.delayReason,
+      remark: row.remark,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
   }
 
   // —— 打样 / 寄样 ——
@@ -410,22 +699,117 @@ export class SampleStageService {
     };
   }
 
-  private designOrderDto(row: {
-    id: string;
-    number: string | null;
-    projectId: string | null;
-    projectProductId: string | null;
-    projectProduct?: unknown;
-    sourceTaskId: string | null;
-    workType: string;
-    taskCategory: string | null;
-    deliverables: string | null;
-    details: unknown;
-    dueDate: Date | null;
-    status: string;
-    createdAt: Date;
-    updatedAt: Date;
-  }) {
+  /** 设计成果沉淀：只同步到产品「开发信息」，不回写需求原值，也不写主档基础字段。 */
+  private async syncDevelopmentInfo(designOrderId: string) {
+    const order = await this.prisma.designOrder.findUnique({
+      where: { id: designOrderId },
+      select: {
+        id: true,
+        projectProductId: true,
+        developmentTarget: true,
+        details: true,
+        status: true,
+      },
+    });
+    if (!order?.projectProductId) return;
+    const pp = await this.prisma.projectProduct.findUnique({
+      where: { id: order.projectProductId },
+      include: { specs: { orderBy: { createdAt: "desc" }, take: 1 } },
+    });
+    if (!pp?.productId) return;
+
+    const req = (pp.processRequirements ?? {}) as Record<string, unknown>;
+    const details = toDetails(order.details) ?? {};
+    const packagingSnapshot = (
+      pp.specs[0]?.payload && typeof pp.specs[0].payload === "object"
+        ? pp.specs[0].payload
+        : {}
+    ) as Record<string, unknown>;
+    const str = (value: unknown) =>
+      typeof value === "string" && value.trim() ? value.trim() : null;
+    const number = (value: unknown) => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const packagingSize = (
+      req.packagingSize && typeof req.packagingSize === "object" ? req.packagingSize : {}
+    ) as Record<string, unknown>;
+    const attachments: { kind: string; name?: string; url: string }[] = [];
+    const collect = (key: string, kind: string) => {
+      if (!Array.isArray(details[key])) return;
+      for (const item of details[key] as Record<string, unknown>[]) {
+        if (item && typeof item.url === "string" && item.url) {
+          attachments.push({ kind, ...(item.name ? { name: String(item.name) } : {}), url: item.url });
+        }
+      }
+    };
+    collect("threeViews", "three_views_coloring");
+    collect("packagingImage", "packaging");
+    collect("engravingImage", "engraving");
+    collect("otherAttachments", "other");
+
+    const payload = {
+      developmentTarget: order.developmentTarget,
+      colorNo: str(req.colorNo),
+      weight: str(req.weight),
+      sampleQuantity: number(details.sampleQuantity),
+      functionalRequirement: str(req.functionalRequirement),
+      acceptanceCriteria: str(req.acceptanceCriteria),
+      packagingLength: number(packagingSize.length),
+      packagingWidth: number(packagingSize.width),
+      packagingHeight: number(packagingSize.height),
+      packagingRequirement: str(packagingSnapshot.packagingNote),
+      remark: str(details.remark),
+      attachments: attachments.length ? (attachments as Prisma.InputJsonValue) : Prisma.JsonNull,
+      sourceDesignOrderId: order.id,
+      sourceProjectProductId: pp.id,
+      status: order.status === "approved" ? "synced" : "draft",
+    };
+
+    await this.prisma.productDevelopmentInfo.upsert({
+      where: { productId: pp.productId },
+      create: { productId: pp.productId, ...payload },
+      update: payload,
+    });
+  }
+
+  private async sampleFeeState(projectId: string | null | undefined) {
+    if (!projectId) return { sampleFeeStatus: "none", sampleFeeExpenseId: null };
+    const fee = await this.prisma.expense.findFirst({
+      where: { projectId, type: "sample_fee" },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, status: true },
+    });
+    return {
+      sampleFeeStatus: fee?.status ?? "none",
+      sampleFeeExpenseId: fee?.id ?? null,
+    };
+  }
+
+  private designOrderDto(
+    row: {
+      id: string;
+      number: string | null;
+      projectId: string | null;
+      projectProductId: string | null;
+      projectProduct?: unknown;
+      sourceTaskId: string | null;
+      productName: string | null;
+      workType: string;
+      developmentTarget: string | null;
+      taskCategory: string | null;
+      deliverables: string | null;
+      details: unknown;
+      dueDate: Date | null;
+      status: string;
+      createdAt: Date;
+      updatedAt: Date;
+    },
+    feeState: { sampleFeeStatus: string; sampleFeeExpenseId: string | null } = {
+      sampleFeeStatus: "none",
+      sampleFeeExpenseId: null,
+    },
+  ) {
     return {
       id: row.id,
       number: row.number,
@@ -433,12 +817,16 @@ export class SampleStageService {
       projectProductId: row.projectProductId,
       projectProduct: this.projectProductDto(row.projectProduct),
       sourceTaskId: row.sourceTaskId,
+      productName: row.productName,
       workType: row.workType,
+      developmentTarget: row.developmentTarget,
       taskCategory: row.taskCategory,
       deliverables: row.deliverables,
       details: toDetails(row.details),
       dueDate: toIso(row.dueDate),
       status: row.status,
+      sampleFeeStatus: feeState.sampleFeeStatus,
+      sampleFeeExpenseId: feeState.sampleFeeExpenseId,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

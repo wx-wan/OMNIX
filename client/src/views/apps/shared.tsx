@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -102,12 +103,33 @@ export function FileIcon({ name }: { name: string }) {
   );
 }
 
-export function AttachmentChip({ name, size }: { name: string; size: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-md border border-border px-2 py-2">
+export function AttachmentChip({
+  name,
+  size,
+  href,
+}: {
+  name: string;
+  size: string;
+  href?: string;
+}) {
+  const content = (
+    <>
       <FileIcon name={name} />
       <span className="min-w-0 truncate text-xs">{name}</span>
       <span className="ms-auto text-xs text-muted-foreground">{size}</span>
-    </div>
+    </>
+  );
+  const className = "flex items-center gap-2 rounded-md border border-border px-2 py-2";
+  return href ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={cn(className, "transition-colors hover:bg-muted/40")}
+    >
+      {content}
+    </a>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }

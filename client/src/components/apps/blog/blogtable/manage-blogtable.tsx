@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 import { Pen, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from "lucide-react";
-import Button22 from "@/components/shadcn-dashboard/button/button-22";
+import { DeleteConfirmPopover } from "@/components/shadcn-dashboard/button/button-22";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -30,13 +30,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SearchIcon } from "lucide-react";
 import { BlogContext } from "src/context/blog-context";
@@ -52,7 +45,7 @@ const ManageBlogTable = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [rowSelection, setRowSelection] = useState({});
   const [showSearch, setShowSearch] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
   const [actionDeleteId, setActionDeleteId] = useState<string | null>(null);
   const [pagination, setPagination] = useState({
     pageIndex: 0,
@@ -201,8 +194,7 @@ const ManageBlogTable = () => {
           // Track this specific row's ID for targeted deletion
           setActionDeleteId(String(id));
 
-          // Show confirmation modal
-          setShowConfirm(true);
+          setConfirmTarget(String(id));
         };
 
         return (
@@ -221,21 +213,30 @@ const ManageBlogTable = () => {
                 </TooltipTrigger>
                 <TooltipContent>Edit Blog</TooltipContent>
               </Tooltip>
-              <Tooltip>
-                <TooltipTrigger>
-                  <Button
-                    size="icon-sm"
-                    onClick={handleRowDelete}
-                    variant="outline"
-                    aria-label={t("Delete")}
-                    title={t("Delete")}
-                    className="text-destructive"
-                  >
-                    <Trash2 size={18} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("Delete")}</TooltipContent>
-              </Tooltip>
+              <DeleteConfirmPopover
+                open={confirmTarget === String(id)}
+                onOpenChange={(open) => setConfirmTarget(open ? String(id) : null)}
+                title={t("Confirm Deletion")}
+                description={row.original.title}
+                onConfirm={handleDelete}
+                align="start"
+              >
+                <Tooltip>
+                  <TooltipTrigger>
+                    <Button
+                      size="icon-sm"
+                      onClick={handleRowDelete}
+                      variant="outline"
+                      aria-label={t("Delete")}
+                      title={t("Delete")}
+                      className="text-destructive"
+                    >
+                      <Trash2 size={18} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("Delete")}</TooltipContent>
+                </Tooltip>
+              </DeleteConfirmPopover>
             </TooltipProvider>
           </div>
         );
@@ -285,7 +286,7 @@ const ManageBlogTable = () => {
 
     setTableData(newData);
     setRowSelection({});
-    setShowConfirm(false);
+    setConfirmTarget(null);
     setActionDeleteId(null); // reset
   };
 
@@ -353,14 +354,20 @@ const ManageBlogTable = () => {
               </SelectContent>
             </Select>
             {/* Bulk delete button */}
-            {table.getIsAllPageRowsSelected() && (
-              <Button
-                variant="destructive"
-                onClick={() => setShowConfirm(true)}
+            {table.getIsAllPageRowsSelected() ? (
+              <DeleteConfirmPopover
+                open={confirmTarget === "bulk"}
+                onOpenChange={(open) => setConfirmTarget(open ? "bulk" : null)}
+                title={t("Confirm Deletion")}
+                description={t("Are you sure you want to delete the selected posts?")}
+                onConfirm={handleDelete}
+                align="end"
               >
-                <Trash2 size={18} />
-              </Button>
-            )}
+                <Button variant="destructive">
+                  <Trash2 size={18} />
+                </Button>
+              </DeleteConfirmPopover>
+            ) : null}
           </div>
         </div>
       </CardHeader>
@@ -516,27 +523,6 @@ const ManageBlogTable = () => {
               </div>
             </div>
           ) : null}
-          <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>{t("Confirm Deletion")}</DialogTitle>
-              </DialogHeader>
-              <div className="text-center">
-                <p className="mb-5 text-lg font-normal text-muted-foreground">
-                  {t("Are you sure you want to delete the selected posts?")}
-                </p>
-              </div>
-              <DialogFooter className="flex justify-center gap-4">
-                <Button22 onClick={handleDelete} />
-                <Button
-                  variant="outline"
-                  onClick={() => setShowConfirm(false)}
-                >
-                  {t("Cancel")}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </CardContent>
       </div>
     </Card>

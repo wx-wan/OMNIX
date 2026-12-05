@@ -70,6 +70,7 @@ export class ProjectsService {
           assigneeId: assignee,
           sprintId: stage.key,
           mandatory: item.mandatory === true,
+          fromDefaults: true,
           estimate: null,
           dueDate: null,
           projectId: dto.id,
@@ -91,6 +92,7 @@ export class ProjectsService {
         assigneeId: leadId,
         sprintId: stage.key,
         mandatory: item.mandatory === true,
+        fromDefaults: true,
         projectId: dto.id,
       }))
     );

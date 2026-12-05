@@ -42,6 +42,17 @@
 :root { color-scheme: light; }
 .dark { color-scheme: dark; }
 
+/* 数字输入只保留业务字段与后缀单位，隐藏浏览器原生步进箭头，避免二者叠在一起。 */
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* shadcn style variants — applied as body classes (e.g. .style-nova) */
 
 @custom-variant style-lyra (&:where(.style-lyra *));
@@ -81,6 +92,13 @@
   --radius-lg: 7px;
   --margin-30: 30px;
   --text-40: 40px;
+
+  /* 语义字号 token：新增 UI 优先使用这些，1:1 取证例外见 DESIGN.md。 */
+  --text-label: var(--text-xs);
+  --text-body: var(--text-sm);
+  --text-title: var(--text-xl);
+  --text-detail-title: var(--text-2xl);
+  --text-input: var(--text-base);
 
 }
 
@@ -260,6 +278,37 @@ html[data-card-shadow="false"] [data-slot="card"] {
 
 [data-slot="input"] {
   @apply focus-visible:border-primary focus-visible:ring-[0px];
+}
+
+[data-slot="autocomplete-input"] {
+  @apply focus-visible:border-primary focus-visible:ring-[0px];
+}
+
+/* 带前缀/后缀的 Input：外框聚焦沿用 Input 契约，前缀里的控件融进分段，
+   不叠加自身边框与 ring（皮肤 .cn-select-trigger 的 :focus-visible 在 utilities 层，需无层覆盖）。 */
+[data-slot="input-affix"] [data-slot="input-group-control"] {
+  @apply focus-visible:ring-[0px] focus-visible:shadow-none;
+}
+
+/* 聚焦或下拉展开即选中态：外框与分段线同为前景墨色（展开后焦点在弹层，focus-within 会失效）。 */
+[data-slot="input-affix"]:focus-within,
+[data-slot="input-affix"]:has([data-slot="select-trigger"][aria-expanded="true"]) {
+  border-color: var(--primary);
+}
+
+[data-slot="input-affix"]:focus-within [data-slot="input-affix-prefix"],
+[data-slot="input-affix"]:has([data-slot="select-trigger"][aria-expanded="true"])
+  [data-slot="input-affix-prefix"] {
+  border-right-color: var(--primary);
+}
+
+[data-slot="input-affix-prefix"] [data-slot="select-trigger"] {
+  height: 100%;
+  padding: 0;
+  border-width: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
 }
 
 [data-slot="textarea"] {

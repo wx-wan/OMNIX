@@ -3,22 +3,13 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { httpAdapter, type UploadItem } from "@uploadcn/core";
-import { useDropzone, useUpload } from "@uploadcn/react";
+import { useDropzone, useDropzonePaste, useUpload } from "@uploadcn/react";
 import Lightbox from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 import { Eye, FileText, ImagePlus, Loader2, Trash2 } from "lucide-react";
 
-import Button22 from "@/components/shadcn-dashboard/button/button-22";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { DeleteConfirmPopover } from "@/components/shadcn-dashboard/button/button-22";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -127,6 +118,10 @@ function CardSide({
     multiple: false,
     disabled,
   });
+  const { handlers: pasteHandlers } = useDropzonePaste({
+    onPaste: addFiles,
+    enabled: !disabled,
+  });
 
   const active = items.find((item) =>
     ["uploading", "queued", "validating", "processing", "scanning"].includes(item.status),
@@ -142,6 +137,7 @@ function CardSide({
     <div className="flex min-w-0 flex-col gap-2">
       <div
         {...handlers}
+        {...pasteHandlers}
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-label={t(labelKey)}
@@ -163,7 +159,13 @@ function CardSide({
       >
         {file ? (
           isPdf ? (
-            <span className="flex flex-col items-center gap-1 text-muted-foreground">
+            <span
+              onClick={(event) => {
+                event.stopPropagation();
+                onView();
+              }}
+              className="flex cursor-pointer flex-col items-center gap-1 text-muted-foreground"
+            >
               <FileText className="size-8" />
               <span className="max-w-[90%] truncate text-xs">{file.filename}</span>
             </span>
@@ -171,7 +173,11 @@ function CardSide({
             <img
               src={file.thumbnailUrl || file.url}
               alt={t(labelKey)}
-              className="size-full object-cover"
+              onClick={(event) => {
+                event.stopPropagation();
+                onView();
+              }}
+              className="size-full cursor-pointer object-cover"
             />
           )
         ) : (
@@ -273,7 +279,13 @@ export function ImageUploadField({
         aspect={aspect}
         file={value ?? null}
         onFile={(file) => onChange(file)}
-        onView={() => setViewing(true)}
+        onView={() => {
+          if (value?.url.toLowerCase().endsWith(".pdf")) {
+            window.open(value.url, "_blank", "noopener,noreferrer");
+          } else {
+            setViewing(true);
+          }
+        }}
         onRequestRemove={() => onChange(null)}
         disabled={disabled}
       />
@@ -310,18 +322,36 @@ export function ContactBusinessCard({ value, onChange, disabled = false, classNa
   return (
     <div className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2", className)}>
       {sides.map((side) => (
-        <CardSide
+        <DeleteConfirmPopover
           key={side}
-          labelKey={sideLabelKey(side)}
-          file={value?.[side] ?? null}
-          onFile={(file) => setSide(side, file)}
-          onView={() => {
-            const index = sides.filter((s) => value?.[s]).indexOf(side);
-            setLightboxIndex(index < 0 ? 0 : index);
+          open={removeSide === side}
+          onOpenChange={(open) => setRemoveSide(open ? side : null)}
+          title={t("Remove")}
+          description={t("Remove business card?")}
+          onConfirm={() => {
+            setSide(side, null);
+            setRemoveSide(null);
           }}
-          onRequestRemove={() => setRemoveSide(side)}
-          disabled={disabled}
-        />
+          triggerClassName="w-full min-w-0"
+          align="start"
+        >
+          <CardSide
+            labelKey={sideLabelKey(side)}
+            file={value?.[side] ?? null}
+            onFile={(file) => setSide(side, file)}
+            onView={() => {
+              const file = value?.[side];
+              if (file?.url.toLowerCase().endsWith(".pdf")) {
+                window.open(file.url, "_blank", "noopener,noreferrer");
+                return;
+              }
+              const index = sides.filter((s) => value?.[s]).indexOf(side);
+              setLightboxIndex(index < 0 ? 0 : index);
+            }}
+            onRequestRemove={() => setRemoveSide(side)}
+            disabled={disabled}
+          />
+        </DeleteConfirmPopover>
       ))}
 
       <Lightbox
@@ -334,23 +364,6 @@ export function ContactBusinessCard({ value, onChange, disabled = false, classNa
         controller={{ closeOnBackdropClick: true }}
       />
 
-      <AlertDialog open={removeSide !== null} onOpenChange={(open) => !open && setRemoveSide(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Remove")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("Remove business card?")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <Button22
-              onClick={() => {
-                if (removeSide) setSide(removeSide, null);
-                setRemoveSide(null);
-              }}
-            />
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

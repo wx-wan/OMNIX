@@ -24,26 +24,37 @@ import {
   type QuotationFormValues,
 } from "@/api/quotations/calculation";
 import { getQuotation, updateQuotation } from "@/api/quotations/use-quotations";
+import { useProjectProducts } from "@/api/products/product-master";
+import { useQuotationLines } from "@/api/quotations/use-quotation-lines";
+import { useCostModel } from "@/api/settings/use-cost-model";
 import { downloadQuotationExcel } from "@/lib/quotation-export";
+import { formatCurrency, formatInputNumber } from "@/components/ui/input-number";
 import { PropertiesPanel, PropertyRow } from "../../workspace/item-properties";
 import { QuotationTabs } from "./quotation-form";
 
-const money = (value: number) => `¥${value.toFixed(value < 10 ? 4 : 2)}`;
+const money = formatCurrency;
 
 export default function QuotationDetailPage() {
   const { id } = useParams();
   const { t } = useTranslation();
-  const [values, setValues] = useState<QuotationFormValues>(defaultQuotationValues());
+  const { costModel } = useCostModel();
+  const [values, setValues] = useState<QuotationFormValues>(() => defaultQuotationValues(costModel));
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const { data: quotation, error, isLoading, mutate } = useSWR(
     id ? `/api/quotations/${id}` : null,
     () => getQuotation(id as string),
   );
+  const { data: lines } = useQuotationLines(id ?? null);
+  const { data: productLinks } = useProjectProducts({ projectId: quotation?.projectId ?? "" });
+  const demandQuantityMap = useMemo(
+    () => new Map((productLinks ?? []).map((pp) => [pp.id, pp.demandQuantity ?? 1])),
+    [productLinks],
+  );
 
   useEffect(() => {
     if (!quotation?.calculation) return;
-    const base = defaultQuotationValues();
+    const base = defaultQuotationValues(costModel);
     const saved = quotation.calculation as Partial<QuotationFormValues>;
     setValues({
       ...base,
@@ -56,7 +67,7 @@ export default function QuotationDetailPage() {
     });
   }, [quotation?.id]);
 
-  const result: QuotationCalculation = useMemo(() => calculateQuotation(values), [values]);
+  const result: QuotationCalculation = useMemo(() => calculateQuotation(values, costModel), [values, costModel]);
 
   if (isLoading) return <Loading />;
   if (error || !quotation) return <div className="p-10 text-sm text-muted-foreground">{t("Quotation not found")}</div>;
@@ -88,7 +99,7 @@ export default function QuotationDetailPage() {
     if (downloading) return;
     setDownloading(true);
     try {
-      await downloadQuotationExcel(quotation, (key) => t(key));
+      await downloadQuotationExcel(quotation, (key) => t(key), lines ?? undefined, demandQuantityMap);
       toast.success(t("Excel download started"));
     } catch (error) {
       toast.error((error as Error).message || t("Operation failed"));
@@ -150,7 +161,7 @@ export default function QuotationDetailPage() {
           <PropertyRow label={t("Ex-tax price")}>{money(result.exTaxPrice)}</PropertyRow>
           <PropertyRow label={t("Tax included price")}>{money(result.taxIncludedPrice)}</PropertyRow>
           <PropertyRow label={t("USD price range")}>
-            ${result.usdMinPrice.toFixed(3)} – ${result.usdMaxPrice.toFixed(3)}
+            ${formatInputNumber(result.usdMinPrice, { precision: 2, thousands: true })} – ${formatInputNumber(result.usdMaxPrice, { precision: 2, thousands: true })}
           </PropertyRow>
           {sourceTaskId ? (
             <PropertyRow label={t("Source task")}>

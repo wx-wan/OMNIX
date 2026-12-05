@@ -10,7 +10,8 @@ export type ItemFormProgress = {
 
 const FORM_DRIVEN_ACTIONS = [
   "product-requirement", "contact", "customer", "quotation", "quotation-preview", "expense",
-  "sample-request", "design-order", "sample-order", "sample-shipping", "product-archive", "product-bom",
+  "sample-request", "design-order", "design-confirm", "sample-order", "sample-shipping",
+  "product-archive", "product-bom",
 ] as const;
 
 /** 带事项表单、状态由保存动作自动推进的操作类型。 */
@@ -59,7 +60,8 @@ export async function syncItemFormStatus(
 ) {
   if (!taskId) return null;
   const status = statusOverride ?? itemStatusFromProgress(progress);
-  await updateTask(taskId, { status });
+  const percent = status === "done" ? 100 : Math.min(100, Math.max(0, progress.percent));
+  await updateTask(taskId, { status, progress: percent });
   return status;
 }
 

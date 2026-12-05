@@ -148,6 +148,54 @@ function InputGroupTextarea({
   )
 }
 
+type InputWithAffixesProps = Omit<
+  React.ComponentProps<"input">,
+  "prefix" | "suffix"
+> & {
+  prefix?: React.ReactNode
+  suffix?: React.ReactNode
+}
+
+/**
+ * 带前缀/后缀的输入框：单一外框内分段，边框与聚焦表现跟随普通 Input。
+ * 前缀/后缀可放纯文本（单位）或交互控件（如下拉），控件外观由分段样式统一收敛。
+ */
+function InputWithAffixes({
+  prefix,
+  suffix,
+  className,
+  ...props
+}: InputWithAffixesProps) {
+  if (prefix === undefined && suffix === undefined) {
+    return <Input className={className} {...props} />
+  }
+
+  return (
+    <div
+      data-slot="input-affix"
+      className="cn-input-affix flex h-9 w-full min-w-0 items-center rounded-lg border border-input transition-colors dark:bg-input/30"
+    >
+      {prefix !== undefined ? (
+        <div
+          data-slot="input-affix-prefix"
+          className="cn-input-affix-prefix flex h-full shrink-0 items-center border-r border-input px-2.5 text-sm"
+        >
+          {prefix}
+        </div>
+      ) : null}
+      <InputGroupInput className={cn("h-full", className)} {...props} />
+      {suffix !== undefined ? (
+        <div
+          data-slot="input-affix-suffix"
+          className="cn-input-affix-suffix flex h-full shrink-0 items-center pl-1 pr-2.5 text-sm text-muted-foreground"
+        >
+          {suffix}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export {
   InputGroup,
   InputGroupAddon,
@@ -155,4 +203,5 @@ export {
   InputGroupText,
   InputGroupInput,
   InputGroupTextarea,
+  InputWithAffixes,
 }

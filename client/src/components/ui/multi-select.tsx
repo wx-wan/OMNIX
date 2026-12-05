@@ -140,7 +140,7 @@ const MultipleSelector = ({
               </span>
             ))}
             <CommandPrimitive.Input
-              placeholder={placeholder}
+              placeholder={selected.length === 0 ? placeholder : undefined}
               onValueChange={(next) => {
                 setHighlightEnabled(true);
                 setActiveValue("");

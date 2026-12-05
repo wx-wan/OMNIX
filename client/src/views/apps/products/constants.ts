@@ -10,17 +10,19 @@ import {
   Link2,
   Ruler,
   SlidersHorizontal,
+  Wand2,
   type LucideIcon,
 } from "lucide-react";
 import type { PmsColumn } from "../../workspace/pms";
 
-/** 8 个水平 Tab：用户 2026-11-23 批准的「顶部信息区 + 下方水平 Tab」例外布局。 */
+/** 9 个水平 Tab：在已批准的 8 Tab 基础上新增「开发信息」。 */
 export const PRODUCT_TABS: { key: string; icon: LucideIcon }[] = [
   { key: "Basic info", icon: Info },
   { key: "Product images", icon: Images },
   { key: "Product specs", icon: Ruler },
   { key: "Process config", icon: SlidersHorizontal },
   { key: "Packaging info", icon: Boxes },
+  { key: "Development info", icon: Wand2 },
   { key: "File documents", icon: FolderOpen },
   { key: "Linked projects", icon: Link2 },
   { key: "Version history", icon: History },
@@ -47,6 +49,7 @@ export const REQUIREMENT_PACKAGING_LABELS: Record<string, string> = {
   opp_bag: "OPP bag", color_box: "Color box", blister: "Blister",
   display_box: "Display box", bulk: "Bulk", other: "Other",
 };
+export const REQUIREMENT_CURRENCIES = ["CNY", "USD"] as const;
 export const REQUIREMENT_UNITS = ["pcs", "set", "box"] as const;
 export const REQUIREMENT_UNIT_LABELS: Record<string, string> = {
   pcs: "PCS", set: "Set", box: "Box",

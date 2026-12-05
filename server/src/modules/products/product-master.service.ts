@@ -219,6 +219,7 @@ export class ProductMasterService {
         processConfigs: { orderBy: { processKey: "asc" } },
         packages: { orderBy: { createdAt: "desc" } },
         attachments: { orderBy: { createdAt: "desc" } },
+        developmentInfo: true,
       },
     });
     if (!p) throw new NotFoundException(`Product ${id} not found`);
@@ -254,6 +255,7 @@ export class ProductMasterService {
       processConfigs: p.processConfigs,
       package: serializePackage(p.packages[0] ?? null),
       attachments: p.attachments,
+      developmentInfo: p.developmentInfo,
       artifacts,
       projectProducts: links.map((l) => ({
         ...serializeProjectProduct(l as unknown as Record<string, unknown>),

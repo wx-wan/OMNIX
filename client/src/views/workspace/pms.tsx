@@ -352,7 +352,7 @@ export function PmsRow({
   href?: string;
   /** 标题列宽度，需与 PmsHeader 的 titleW 保持一致。 */
   titleW?: string;
-  /** 可选：标题列自定义内容（如可编辑 Input）；提供时不包裹 button，避免嵌套交互元素。 */
+  /** 可选：标题列自定义内容（如行内编辑字段）；提供时不包裹 button，避免嵌套交互元素。 */
   titleContent?: ReactNode;
   /** 客户列表不显示前置图标时去掉 32px 图标槽位。 */
   showIconSlot?: boolean;
@@ -443,52 +443,12 @@ export function PmsAvatar({
   );
 }
 
-const PROGRESS_COLOR: Record<string, string> = {
-  completed: "bg-teal-400",
-  on_hold: "bg-amber-300",
-  active: "bg-blue-500",
-};
-
-export function PmsProgress({
-  value,
-  status,
-}: {
-  value: number;
-  status?: string;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn(
-            "h-full transition-all",
-            PROGRESS_COLOR[status ?? ""] ?? "bg-blue-500"
-          )}
-          style={{ insetInlineStart: 0, height: "inherit", width: `${value}%` }}
-        />
-      </div>
-      <span
-        role="presentation"
-        style={{
-          clipPath: "inset(50%)",
-          overflow: "hidden",
-          whiteSpace: "nowrap",
-          border: 0,
-          padding: 0,
-          width: 1,
-          height: 1,
-          margin: 0,
-          position: "fixed",
-          top: 0,
-          left: 0,
-        }}
-      >
-        x
-      </span>
-      <span className="w-9 text-right text-xs text-muted-foreground">{value}%</span>
-    </div>
-  );
-}
+/** 进度组件已提取到公共组件库，保留再导出供既有页面引用。 */
+export {
+  PmsProgress,
+  PmsProgressDetails,
+  progressText,
+} from "@/components/shared/pms-progress";
 
 /** 优先级唯一数据源：顺序、图标、配色、文案键集中在此，列表 / 详情 / 事项页共用。 */
 export const PRIORITY_ORDER = ["none", "low", "medium", "high", "urgent"] as const;

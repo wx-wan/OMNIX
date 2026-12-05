@@ -58,4 +58,14 @@ export class SettingsController {
   ) {
     return this.settings.updateWorkspaceDefaults(body as never);
   }
+
+  @Get("cost")
+  getCost() {
+    return this.settings.getCostModel();
+  }
+
+  @Put("cost")
+  updateCost(@Body() body: Record<string, unknown>) {
+    return this.settings.updateCostModel(body as never);
+  }
 }

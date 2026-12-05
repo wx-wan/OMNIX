@@ -10,7 +10,13 @@ import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import Loading from "@/components/shadcn-dashboard/spinner/loading";
 import type { UniverSheetsHandle } from "@/components/demo/UniverSheetsDemo";
 import { useQuotationTemplates } from "@/api/quotation-templates/use-quotation-templates";
-import { updateQuotation, useQuotations } from "@/api/quotations/use-quotations";
+import {
+  findQuotationForTask,
+  updateQuotation,
+  useQuotations,
+} from "@/api/quotations/use-quotations";
+import { useProjectProducts } from "@/api/products/product-master";
+import { useQuotationLines } from "@/api/quotations/use-quotation-lines";
 import { syncItemFormStatus, useItemFormProgress } from "@/api/workspace/item-form-status";
 import {
   buildQuotationPreviewSnapshot,
@@ -47,14 +53,7 @@ export function QuotationPreviewItem({
   const { templates, isLoading: templatesLoading } = useQuotationTemplates();
 
   const linked = useMemo(
-    () =>
-      quotations.find(
-        (row) =>
-          (row.calculation as Record<string, unknown> | null)?.sourceTaskId === taskId,
-      ) ??
-      quotations.find(
-        (row) => (row.calculation as Record<string, unknown> | null)?.projectId === projectId,
-      ),
+    () => findQuotationForTask(quotations, taskId, projectId),
     [quotations, taskId, projectId],
   );
 
@@ -68,14 +67,20 @@ export function QuotationPreviewItem({
   const templateSnapshot = template?.sheetSnapshot ?? quotationTemplate;
   const savedSnapshot =
     linked?.documentJson && isUniverSnapshot(linked.documentJson) ? linked.documentJson : null;
+  const { data: lines } = useQuotationLines(linked?.id ?? null);
+  const { data: productLinks } = useProjectProducts({ projectId: projectId ?? "" });
+  const demandQuantityMap = useMemo(
+    () => new Map((productLinks ?? []).map((pp) => [pp.id, pp.demandQuantity ?? 1])),
+    [productLinks],
+  );
   const previewSnapshot = useMemo(() => {
     if (!linked) return undefined;
     if (savedSnapshot) return savedSnapshot;
-    return buildQuotationPreviewSnapshot(linked, t, templateSnapshot);
-  }, [linked, savedSnapshot, templateSnapshot, t]);
+    return buildQuotationPreviewSnapshot(linked, t, templateSnapshot, lines ?? undefined, demandQuantityMap);
+  }, [linked, savedSnapshot, templateSnapshot, t, lines, demandQuantityMap]);
   const templateData = useMemo(
-    () => (linked ? buildQuotationTemplateData(linked, t) : undefined),
-    [linked, t],
+    () => (linked ? buildQuotationTemplateData(linked, t, lines ?? undefined, demandQuantityMap) : undefined),
+    [linked, t, lines, demandQuantityMap],
   );
   const progress = useItemFormProgress([linked?.id], onProgressChange);
 

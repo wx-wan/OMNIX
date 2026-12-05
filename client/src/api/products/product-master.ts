@@ -156,6 +156,28 @@ export type ProductMasterRecord = {
   projectCount?: number;
 };
 
+export type ProductDevelopmentInfoRecord = {
+  id: string;
+  productId: string;
+  developmentTarget?: string | null;
+  colorNo?: string | null;
+  weight?: string | null;
+  sampleQuantity?: number | null;
+  functionalRequirement?: string | null;
+  acceptanceCriteria?: string | null;
+  packagingLength?: number | null;
+  packagingWidth?: number | null;
+  packagingHeight?: number | null;
+  packagingRequirement?: string | null;
+  remark?: string | null;
+  attachments?: { kind?: string; name?: string; url: string }[] | null;
+  sourceDesignOrderId?: string | null;
+  sourceProjectProductId?: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ProductMasterDetail = ProductMasterRecord & {
   images: ProductImageRecord[];
   specVersions: ProductSpecVersionRecord[];
@@ -163,6 +185,7 @@ export type ProductMasterDetail = ProductMasterRecord & {
   processConfigs: ProductProcessConfigRecord[];
   package: ProductPackageRecord | null;
   attachments: ProductAttachmentRecord[];
+  developmentInfo?: ProductDevelopmentInfoRecord | null;
   artifacts: { id: string; kind: string; stageKey?: string | null; revision: string; createdAt: string }[];
   projectProducts: ProjectProductLinkRecord[];
   projectCount: number;

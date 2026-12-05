@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { isDoneStatus, projectProgressFromItems } from "../projects/project-progress";
 import { CreateTaskDto } from "./dto/create-task.dto";
 import { UpdateTaskDto } from "./dto/update-task.dto";
 
@@ -12,12 +13,31 @@ const PRIORITY_ESTIMATE: Record<string, number> = {
   urgent: 2,
 };
 
-/** 到期日规则：创建时间 + 预估工时（小时）。 */
+/** 完成态：进入时记录完成时间，退出时清空。 */
+const isCompletedStatus = (status: string) => status === "done" || status === "closed";
 
 /** 任务真实入库：PostgreSQL tasks 表，按 projectId 过滤、创建、更新、删除。 */
 @Injectable()
 export class TasksService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** 任一任务变化后，把阶段任务/问题的平均进度同步到项目主档。 */
+  private async syncProjectProgress(projectId: string) {
+    const [tasks, issues] = await Promise.all([
+      this.prisma.task.findMany({
+        where: { projectId },
+        select: { status: true, progress: true },
+      }),
+      this.prisma.issue.findMany({
+        where: { projectId },
+        select: { status: true },
+      }),
+    ]);
+    await this.prisma.project.updateMany({
+      where: { id: projectId },
+      data: { progress: projectProgressFromItems(tasks, issues) },
+    });
+  }
 
   list(projectId?: string) {
     return this.prisma.task.findMany({
@@ -26,15 +46,17 @@ export class TasksService {
     });
   }
 
-  create(dto: CreateTaskDto) {
+  async create(dto: CreateTaskDto) {
     const priority = dto.priority ?? "medium";
     const estimate =
       dto.estimate === undefined ? PRIORITY_ESTIMATE[priority] ?? 8 : dto.estimate;
-    return this.prisma.task.create({
+    const created = await this.prisma.task.create({
       data: {
         title: dto.title,
         description: dto.description ?? "",
         status: dto.status ?? "todo",
+        progress: dto.progress ?? (isDoneStatus(dto.status ?? "todo") ? 100 : 0),
+        completedAt: isCompletedStatus(dto.status ?? "todo") ? new Date() : null,
         priority,
         type: dto.type ?? "output",
         action: dto.action ?? "",
@@ -54,14 +76,31 @@ export class TasksService {
         parentId: dto.parentId ?? null,
       },
     });
+    await this.syncProjectProgress(dto.projectId);
+    return created;
   }
 
   /** 批量标记任务完成（阶段完成时调用；问题模块尚未搭建，后续在此扩展）。 */
   async bulkComplete(ids: string[]) {
-    return this.prisma.task.updateMany({
+    const targets = await this.prisma.task.findMany({
       where: { id: { in: ids } },
-      data: { status: "done" },
+      select: { projectId: true },
     });
+    // 只补写缺失的完成时间，避免重复批量完成把已有时间覆盖
+    await this.prisma.task.updateMany({
+      where: { id: { in: ids }, completedAt: null },
+      data: { completedAt: new Date() },
+    });
+    const result = await this.prisma.task.updateMany({
+      where: { id: { in: ids } },
+      data: { status: "done", progress: 100 },
+    });
+    await Promise.all(
+      [...new Set(targets.map((task) => task.projectId))].map((projectId) =>
+        this.syncProjectProgress(projectId)
+      )
+    );
+    return result;
   }
 
   async update(id: string, dto: UpdateTaskDto) {
@@ -82,12 +121,22 @@ export class TasksService {
         : estimate !== undefined
           ? new Date(new Date(existing.createdAt).getTime() + (estimate ?? 8) * 3_600_000)
           : undefined;
-    return this.prisma.task.update({
+    const progress =
+      dto.progress !== undefined
+        ? dto.progress
+        : dto.status !== undefined && isDoneStatus(dto.status)
+          ? 100
+          : undefined;
+    const updated = await this.prisma.task.update({
       where: { id },
       data: {
         ...(dto.title !== undefined ? { title: dto.title } : {}),
         ...(dto.description !== undefined ? { description: dto.description } : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.status !== undefined
+          ? { completedAt: isCompletedStatus(dto.status) ? existing.completedAt ?? new Date() : null }
+          : {}),
+        ...(progress !== undefined ? { progress } : {}),
         ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
         ...(dto.type !== undefined ? { type: dto.type } : {}),
         ...(dto.action !== undefined ? { action: dto.action ?? "" } : {}),
@@ -99,6 +148,8 @@ export class TasksService {
         ...(dto.parentId !== undefined ? { parentId: dto.parentId ?? null } : {}),
       },
     });
+    await this.syncProjectProgress(updated.projectId);
+    return updated;
   }
 
   /** 到期时间 = 当前时间 + 预估工时（estimate 为 null 时回退 8h）。 */
@@ -118,28 +169,49 @@ export class TasksService {
     return { contactId: row?.value || null };
   }
 
+  /**
+   * 绑定事项客户：KV 继续承担表单回填，同时把关联写进项目业务字段
+   * （projects.customer_id），让项目详情与客户详情互列关联。
+   * 解绑时只在项目仍指向原客户的情况下清除，避免误清手动关联的客户。
+   */
   async setContactId(id: string, contactId: string | null) {
-    await this.ensureExists(id);
+    const task = await this.ensureExists(id);
     const key = TasksService.contactKey(id);
-    if (!contactId) {
-      await this.prisma.setting.deleteMany({ where: { key } });
-    } else {
-      await this.prisma.setting.upsert({
-        where: { key },
-        create: { key, value: contactId },
-        update: { value: contactId },
-      });
-    }
+    const previous =
+      (await this.prisma.setting.findUnique({ where: { key } }))?.value ?? null;
+    await this.prisma.$transaction(async (tx) => {
+      if (contactId) {
+        await tx.setting.upsert({
+          where: { key },
+          create: { key, value: contactId },
+          update: { value: contactId },
+        });
+        await tx.project.updateMany({
+          where: { id: task.projectId },
+          data: { customerId: contactId },
+        });
+      } else {
+        await tx.setting.deleteMany({ where: { key } });
+        if (previous) {
+          await tx.project.updateMany({
+            where: { id: task.projectId, customerId: previous },
+            data: { customerId: null },
+          });
+        }
+      }
+    });
     return { contactId };
   }
 
   async remove(id: string) {
     const task = await this.ensureExists(id);
     if (task.mandatory) throw new BadRequestException("必做事项不允许删除");
+    if (task.fromDefaults) throw new BadRequestException("首选项默认事项不允许删除");
     await this.prisma.$transaction([
       this.prisma.setting.deleteMany({ where: { key: TasksService.contactKey(id) } }),
       this.prisma.task.delete({ where: { id } }),
     ]);
+    await this.syncProjectProgress(task.projectId);
   }
 
   private async ensureExists(id: string) {

@@ -1,5 +1,6 @@
 import quotationTemplate from "@/assets/quotation-template.json";
 import type { QuotationRecord } from "@/api/quotations/use-quotations";
+import type { QuotationLineRecord } from "@/api/quotations/use-quotation-lines";
 import { computeTotals, type LineItem, type TemplateData } from "./quotationFields";
 import { expandSnapshot, lettersToCol } from "./univerLoop";
 import { downloadUniverSnapshot } from "./univerToXlsx";
@@ -22,30 +23,55 @@ function setCellValue(snapshot: unknown, address: string, value: string) {
   if (cell) cell.v = value;
 }
 
-/** 当前报价记录 → 旧模板渲染数据：一张报价单映射为一条明细行。 */
+/** 当前报价记录 → 模板渲染数据：优先按部件级（quotation_lines）渲染，缺明细行时回退旧单对象。 */
 export function buildQuotationTemplateData(
   quotation: QuotationRecord,
   t: (key: string) => string,
+  lines?: QuotationLineRecord[],
+  demandQuantityMap?: Map<string, number>,
 ): TemplateData {
-  const calc = readRecord(quotation.calculation);
-  const pricing = readRecord(calc.pricing);
-  const quantity = Number(pricing.quantity ?? 1) || 1;
-  const price = Number(calc.exTaxPrice ?? quotation.amount ?? 0) || 0;
-  const taxRate = Number(pricing.taxRate ?? 0) * 100;
-  const mode = calc.mode === "injection" ? "Injection" : "Vinyl";
-  const weight = Number(calc.weight ?? 0) || 0;
   const customerName = quotation.customerName ?? "";
 
-  const raw: Omit<LineItem, "amount" | "tax"> = {
-    name: String(calc.productName ?? quotation.notes ?? quotation.number ?? ""),
-    description: `${t(mode)} · ${weight}g`,
-    quantity,
-    unit: t("PCS"),
-    price,
-    discount: 0,
-    taxRate,
-  };
-  const { lines, totals } = computeTotals([raw], false);
+  let raw: Omit<LineItem, "amount" | "tax">[];
+  if (lines?.length) {
+    raw = lines.map((line) => {
+      const calc = readRecord(line.calc);
+      const pricing = readRecord(calc.pricing);
+      const mode = line.mode === "injection" ? "Injection" : "Vinyl";
+      const weight = Number(line.weight ?? 0) || 0;
+      const taxRate = Number(pricing.taxRate ?? 0) * 100;
+      const demand = demandQuantityMap?.get(line.projectProductId ?? "") ?? 1;
+      return {
+        name: line.name,
+        description: `${t(mode)} · ${weight}g`,
+        quantity: (line.unitQuantity ?? 1) * demand,
+        unit: t("PCS"),
+        price: Number(line.unitPrice ?? 0) || 0,
+        discount: 0,
+        taxRate,
+      };
+    });
+  } else {
+    const calc = readRecord(quotation.calculation);
+    const pricing = readRecord(calc.pricing);
+    const quantity = Number(pricing.quantity ?? 1) || 1;
+    const price = Number(calc.exTaxPrice ?? quotation.amount ?? 0) || 0;
+    const taxRate = Number(pricing.taxRate ?? 0) * 100;
+    const mode = calc.mode === "injection" ? "Injection" : "Vinyl";
+    const weight = Number(calc.weight ?? 0) || 0;
+    raw = [
+      {
+        name: String(calc.productName ?? quotation.notes ?? quotation.number ?? ""),
+        description: `${t(mode)} · ${weight}g`,
+        quantity,
+        unit: t("PCS"),
+        price,
+        discount: 0,
+        taxRate,
+      },
+    ];
+  }
+  const { lines: computedLines, totals } = computeTotals(raw, false);
 
   return {
     customer: customerName
@@ -67,11 +93,11 @@ export function buildQuotationTemplateData(
       paymentTerms: quotation.paymentTerms ?? "",
       tradeTerms: quotation.tradeTerms ?? "",
       shippingAddress: quotation.shippingAddress ?? "",
-      notes: quotation.notes ?? String(calc.notes ?? ""),
+      notes: quotation.notes ?? "",
       priceIncludeTax: false,
     },
     totals,
-    lines,
+    lines: computedLines,
   };
 }
 
@@ -80,8 +106,10 @@ export function buildQuotationPreviewSnapshot(
   quotation: QuotationRecord,
   t: (key: string) => string,
   templateSnapshot: Record<string, unknown>,
+  lines?: QuotationLineRecord[],
+  demandQuantityMap?: Map<string, number>,
 ): Record<string, unknown> {
-  const data = buildQuotationTemplateData(quotation, t);
+  const data = buildQuotationTemplateData(quotation, t, lines, demandQuantityMap);
   const snapshot = expandSnapshot(templateSnapshot, data.lines, data) as Record<string, unknown>;
   const line = data.lines[0];
   setCellValue(snapshot, "G1", data.customer ? `TO:\n${data.customer.name}` : "TO:");
@@ -100,7 +128,9 @@ export function buildQuotationPreviewSnapshot(
 export async function downloadQuotationExcel(
   quotation: QuotationRecord,
   t: (key: string) => string,
+  lines?: QuotationLineRecord[],
+  demandQuantityMap?: Map<string, number>,
 ): Promise<void> {
-  const snapshot = buildQuotationPreviewSnapshot(quotation, t, quotationTemplate);
+  const snapshot = buildQuotationPreviewSnapshot(quotation, t, quotationTemplate, lines, demandQuantityMap);
   await downloadUniverSnapshot(snapshot, `${quotation.number || "quotation"}.xlsx`);
 }

@@ -29,6 +29,7 @@ import {
   type StageKey,
 } from "src/api/workspace/project-stages";
 import { useTasks } from "src/api/tasks/use-tasks";
+import { useIssues } from "src/api/issues/use-issues";
 import { projectCounts, projectProgress } from "src/api/workspace/project-progress";
 import { useUsers } from "src/api/auth/use-users";
 import { useWorkspaceDefaults } from "src/api/settings/use-workspace-defaults";
@@ -45,11 +46,11 @@ import {
   PmsPage,
   PmsPopover,
   PriorityMenu,
-  PmsProgress,
   PmsRow,
   PmsSegmented,
   type PmsColumn,
 } from "../pms";
+import { PmsProgress } from "@/components/shared/pms-progress";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -103,6 +104,7 @@ export default function ProjectsPage() {
   const { t } = useTranslation();
   const { snap, zh, isLoading } = useWorkspace();
   const { tasks: allTasks } = useTasks();
+  const { issues: allIssues } = useIssues();
   const { users: members } = useUsers();
   const [view, setView] = useState("List");
   const [query, setQuery] = useState("");
@@ -195,14 +197,16 @@ export default function ProjectsPage() {
     if (mineOnly) out = out.filter((p) => p.memberIds.includes(CURRENT_USER_ID));
     const sorted = [...out];
     const time = (value: string) => resolveDate(value)?.getTime() ?? 0;
+    const progressOf = (project: WsProject) =>
+      projectProgress(project.id, allTasks, allIssues);
     if (sortBy === "Name (A–Z)") sorted.sort((a, b) => a.name.localeCompare(b.name));
     else if (sortBy === "Created") sorted.sort((a, b) => time(a.createdAt) - time(b.createdAt));
-    else if (sortBy === "Progress") sorted.sort((a, b) => b.progress - a.progress);
+    else if (sortBy === "Progress") sorted.sort((a, b) => progressOf(b) - progressOf(a));
     else if (sortBy === "Priority")
       sorted.sort((a, b) => (PRIORITY_RANK[b.priority] ?? 0) - (PRIORITY_RANK[a.priority] ?? 0));
     else sorted.sort((a, b) => time(b.updatedAt) - time(a.updatedAt));
     return sorted;
-  }, [all, query, highOnly, mineOnly, sortBy, store]);
+  }, [all, query, highOnly, mineOnly, sortBy, store, allTasks, allIssues]);
 
   const groups = useMemo(() => {
     if (groupBy === "Stage")
@@ -435,7 +439,7 @@ export default function ProjectsPage() {
                         {visible("Progress") ? (
                           <PmsCell w="w-32">
                             <PmsProgress
-                              value={projectProgress(project.id, allTasks, snap?.issues ?? [])}
+                              value={projectProgress(project.id, allTasks, allIssues)}
                               status={project.status}
                             />
                           </PmsCell>
@@ -481,7 +485,7 @@ export default function ProjectsPage() {
                 </div>
                 <div className="flex w-full flex-col items-start gap-2">
                   {items.map((project) => {
-                    const { total } = projectCounts(project.id, allTasks, snap?.issues ?? []);
+                    const { total } = projectCounts(project.id, allTasks, allIssues);
                     return (
                     <div
                       key={project.id}

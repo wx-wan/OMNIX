@@ -43,7 +43,7 @@ export class UploadController {
       limits: { fileSize: 20 * 1024 * 1024 },
     }),
   )
-  upload(@UploadedFile() file?: { filename: string; originalname?: string }) {
+  upload(@UploadedFile() file?: { filename: string; originalname?: string; size?: number }) {
     if (!file) throw new BadRequestException("未收到文件");
     const url = `/uploads/${file.filename}`;
     return {
@@ -51,6 +51,8 @@ export class UploadController {
       url,
       thumbnailUrl: url, // 当前无缩略图生成；原图即缩略图，避免落 Base64。
       filename: file.originalname ?? file.filename,
+      size: file.size,
+      uploadedAt: new Date().toISOString(),
     };
   }
 }

@@ -24,12 +24,13 @@ import {
   PmsOptionGroup,
   PmsPage,
   PmsPopover,
-  PmsProgress,
   PmsRow,
   PmsSheet,
   PmsDate,
   type PmsColumn,
 } from "../pms";
+import { PmsProgress } from "@/components/shared/pms-progress";
+import { stageTaskProgress } from "src/api/workspace/project-progress";
 
 const COLUMNS: PmsColumn[] = [
   { label: "Sprint", w: "w-56" },
@@ -59,14 +60,9 @@ export default function SprintsPage() {
   const { tasks: allTasks } = useTasks();
   /** Sprint 的任务按 task.sprintId 归属，进度与任务编号同源。 */
   const tasksOf = (sprint: WsSprint) => allTasks.filter((task) => task.sprintId === sprint.id);
-  const isDone = (status: string) =>
-    status === "done" || status === "closed" || status === "completed";
-
   const progressOf = (sprint: WsSprint) => {
     if (sprint.status === "completed") return 100;
-    const tasks = tasksOf(sprint);
-    if (!tasks.length) return 0;
-    return Math.round((tasks.filter((task) => isDone(task.status)).length / tasks.length) * 100);
+    return stageTaskProgress(tasksOf(sprint));
   };
 
   const timingOf = (sprint: WsSprint) => {

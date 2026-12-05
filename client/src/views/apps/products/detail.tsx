@@ -57,12 +57,13 @@ import ImagesTab from "./tabs/images";
 import SpecsTab from "./tabs/specs";
 import ProcessConfigsTab from "./tabs/process-configs";
 import PackageTab from "./tabs/package";
+import DevelopmentInfoTab from "./tabs/development-info";
 import AttachmentsTab from "./tabs/attachments";
 import ProjectLinksTab from "./tabs/project-links";
 import VersionsTab from "./tabs/versions";
 import type { ProductTabProps } from "./tabs/types";
 
-/** 产品详情：顶部信息区 + 下方 8 个水平 Tab（用户 2026-11-23 批准的例外布局）。 */
+/** 产品详情：顶部信息区 + 下方 9 个水平 Tab（含「开发信息」）。 */
 export default function ProductDetailPage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
@@ -274,6 +275,7 @@ export default function ProductDetailPage() {
             {tab === "Product specs" ? <SpecsTab {...tabProps} /> : null}
             {tab === "Process config" ? <ProcessConfigsTab {...tabProps} /> : null}
             {tab === "Packaging info" ? <PackageTab {...tabProps} /> : null}
+            {tab === "Development info" ? <DevelopmentInfoTab {...tabProps} /> : null}
             {tab === "File documents" ? <AttachmentsTab {...tabProps} /> : null}
             {tab === "Linked projects" ? <ProjectLinksTab {...tabProps} /> : null}
             {tab === "Version history" ? <VersionsTab {...tabProps} /> : null}

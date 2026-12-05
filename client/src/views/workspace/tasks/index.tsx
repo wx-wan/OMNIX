@@ -499,18 +499,18 @@ export default function TasksPage({
                             />
                           </td>
                           <td className="w-10 p-2 px-3 py-3 align-middle whitespace-nowrap text-right">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={t("Delete")}
-                              title={task.mandatory ? t("Mandatory item cannot be deleted") : t("Delete")}
-                              disabled={task.mandatory === true}
-                              onClick={() => removeTask(task.id)}
-                              className="text-muted-foreground hover:text-destructive"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </Button>
+                            {task.mandatory !== true && task.fromDefaults !== true ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("Delete")}
+                                onClick={() => removeTask(task.id)}
+                                className="text-muted-foreground hover:text-destructive"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            ) : null}
                           </td>
                         </tr>
                       ))

@@ -1,10 +1,14 @@
 'use client'
 
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDropzone } from 'react-dropzone';
+import { useDropzonePaste } from '@uploadcn/react';
+import Lightbox from 'yet-another-react-lightbox';
+import Zoom from 'yet-another-react-lightbox/plugins/zoom';
+import 'yet-another-react-lightbox/styles.css';
 import { motion } from 'motion/react';
-import { Upload } from 'lucide-react';
+import { FileText, Upload, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -14,6 +18,10 @@ export type UploadedFileResult = {
   thumbnailUrl?: string;
   filename?: string;
   name?: string;
+  /** 上传时间（ISO），用于在文件记录上显示上传/交稿日期。 */
+  uploadedAt?: string;
+  /** 文件字节数，上传接口返回；历史记录缺失时用 HEAD 补齐。 */
+  size?: number;
 };
 
 type DisplayFile = {
@@ -22,8 +30,12 @@ type DisplayFile = {
   size?: number;
   type?: string;
   lastModified?: number;
+  uploadedAt?: number;
   uploaded?: UploadedFileResult;
 };
+
+const isImageUrl = (url?: string) =>
+  Boolean(url && /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(url));
 
 const mainVariant = {
   initial: { x: 0, y: 0 },
@@ -84,6 +96,7 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const [files, setFiles] = useState<File[]>([]);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const inputId = useId();
   const layoutPrefix = useId().replace(/:/g, '');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -119,18 +132,30 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
     onDropRejected: console.error,
   });
 
-  const formatFileSize = (size?: number) =>
-    size === undefined ? '—' : (size / (1024 * 1024)).toFixed(2);
+  const { handlers: pasteHandlers } = useDropzonePaste({
+    onPaste: (files) => void handleFileChange(files),
+  });
+
+  const formatFileSize = (size?: number) => {
+    if (size === undefined) return '';
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   const formatDate = (timestamp?: number) =>
     timestamp
-      ? new Date(timestamp).toLocaleDateString(i18n.language?.startsWith('zh') ? 'zh-CN' : 'en-US')
+      ? new Date(timestamp).toLocaleDateString(
+          i18n.resolvedLanguage === 'ch' || i18n.language?.startsWith('zh') ? 'zh-CN' : 'en-US',
+        )
       : '—';
 
   const displayFiles: DisplayFile[] = [
     ...value.map((file, index) => ({
       key: `uploaded-${file.url}-${index}`,
       name: file.filename ?? file.name ?? file.url,
+      size: file.size,
+      uploadedAt: file.uploadedAt ? new Date(file.uploadedAt).getTime() : undefined,
       uploaded: file,
     })),
     ...files.map((file, index) => ({
@@ -143,7 +168,7 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
   ];
 
   return (
-    <div className={cn('w-full', className)} {...getRootProps()}>
+    <div className={cn('w-full', className)} {...getRootProps()} {...pasteHandlers}>
       <motion.div
         onClick={handleClick}
         whileHover="animate"
@@ -199,6 +224,11 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
                       ? () => onRemove(idx)
                       : undefined
                   }
+                  onPreview={
+                    file.uploaded && idx < value.length && isImageUrl(file.uploaded.url)
+                      ? () => setLightboxIndex(idx)
+                      : undefined
+                  }
                 />
               ))
             ) : (
@@ -212,6 +242,18 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
           </div>
         </div>
       </motion.div>
+      <Lightbox
+        open={lightboxIndex !== null && lightboxIndex < value.length}
+        close={() => setLightboxIndex(null)}
+        index={lightboxIndex ?? 0}
+        slides={value.map((file) => ({
+          src: file.url,
+          alt: file.filename ?? file.name ?? '',
+        }))}
+        plugins={[Zoom]}
+        zoom={{ maxZoomPixelRatio: 4 }}
+        controller={{ closeOnBackdropClick: true }}
+      />
     </div>
   );
 };
@@ -223,6 +265,7 @@ interface FileItemProps {
   formatDate: (timestamp?: number) => string;
   layoutId: string;
   onRemove?: () => void;
+  onPreview?: () => void;
 }
 const FileItem: React.FC<FileItemProps> = ({
   file,
@@ -230,74 +273,98 @@ const FileItem: React.FC<FileItemProps> = ({
   formatDate,
   layoutId,
   onRemove,
+  onPreview,
 }) => {
   const { t } = useTranslation();
+  const [remote, setRemote] = useState<{ size?: number; uploadedAt?: number }>({});
+  const url = file.uploaded?.url;
+  const size = file.size ?? file.uploaded?.size ?? remote.size;
+  const uploadedAt =
+    file.uploadedAt ??
+    (file.uploaded?.uploadedAt ? new Date(file.uploaded.uploadedAt).getTime() : undefined) ??
+    remote.uploadedAt;
+  const isImage = isImageUrl(url);
+  const canOpen = Boolean(onPreview || url);
+  const meta =
+    [uploadedAt ? formatDate(uploadedAt) : '', formatFileSize(size)]
+      .filter(Boolean)
+      .join(' · ') || t('Uploaded');
+
+  // 历史记录只存了 URL：用 HEAD 补齐大小与最后修改时间，避免改数据契约。
+  useEffect(() => {
+    if (!url || url.startsWith('data:') || url.startsWith('blob:')) return;
+    if (size !== undefined && uploadedAt !== undefined) return;
+    let alive = true;
+    fetch(url, { method: 'HEAD' })
+      .then((response) => {
+        if (!alive || !response.ok) return;
+        const length = Number(response.headers.get('content-length'));
+        const lastModified = response.headers.get('last-modified');
+        setRemote({
+          size: Number.isFinite(length) && length > 0 ? length : undefined,
+          uploadedAt: lastModified ? new Date(lastModified).getTime() : undefined,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [url, size, uploadedAt]);
+
+  const openFile = () => {
+    if (onPreview) {
+      onPreview();
+      return;
+    }
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   return (
-  <motion.div
-    layoutId={layoutId}
-    className={cn(
-      'relative overflow-hidden z-40 bg-card border flex flex-col items-start justify-start md:h-24 p-4 mt-4 w-full mx-auto rounded-md shadow-sm',
-    )}
-  >
-    <div className="flex justify-between w-full items-center gap-4">
-      <div className="flex min-w-0 items-center gap-2">
-        {file.uploaded?.url && /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(file.uploaded.url) ? (
-          <img
-            src={file.uploaded.thumbnailUrl ?? file.uploaded.url}
-            alt=""
-            className="size-8 shrink-0 rounded border border-border object-cover"
-          />
-        ) : null}
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          layout
-          className="text-sm font-medium text-foreground truncate max-w-xs"
-        >
-          {file.name}
-        </motion.p>
+    <motion.div
+      layoutId={layoutId}
+      onClick={(event) => {
+        event.stopPropagation();
+        openFile();
+      }}
+      className={cn(
+        'relative z-40 mt-2 flex w-full items-center gap-2.5 rounded-lg border border-dashed border-border bg-card p-2 transition-colors',
+        canOpen ? 'cursor-pointer hover:border-foreground/40' : 'cursor-default',
+      )}
+    >
+      {isImage ? (
+        <img
+          src={file.uploaded?.thumbnailUrl ?? file.uploaded?.url}
+          alt=""
+          className="size-10 shrink-0 rounded-md border border-border object-cover"
+        />
+      ) : (
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 text-muted-foreground">
+          <FileText className="size-5" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1 pr-6">
+        <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
+        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+          <Upload className="size-3 shrink-0" />
+          <span className="truncate">{meta}</span>
+        </p>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          layout
-          className="rounded-lg px-2 py-1 w-fit text-xs font-medium bg-muted text-muted-foreground shadow-sm"
+      {onRemove ? (
+        <button
+          type="button"
+          aria-label={t('Remove file')}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
+          className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
         >
-          {formatFileSize(file.size)}
-          {file.size === undefined ? '' : ' MB'}
-        </motion.p>
-        {onRemove ? (
-          <button
-            type="button"
-            aria-label={t('Remove file')}
-            onClick={(event) => {
-              event.stopPropagation();
-              onRemove();
-            }}
-            className="cursor-pointer text-xs text-muted-foreground hover:text-destructive"
-          >
-            ×
-          </button>
-        ) : null}
-      </div>
-    </div>
-    <div className="flex text-sm md:flex-row flex-col items-start md:items-center w-full mt-2 justify-between text-muted-foreground">
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        layout
-        className="px-3 py-1 rounded-md bg-muted text-xs"
-      >
-        {file.type ?? t('File')}
-      </motion.p>
-      <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} layout className="text-sm">
-        {file.lastModified
-          ? t('Modified {{date}}', { date: formatDate(file.lastModified) })
-          : t('Uploaded')}
-      </motion.p>
-    </div>
-  </motion.div>
+          <X className="size-4" />
+        </button>
+      ) : null}
+    </motion.div>
   );
 };
 

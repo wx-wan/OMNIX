@@ -11,6 +11,7 @@ import {
 import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LineInput } from "@/components/shadcn-dashboard/input/line-input";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import { PmsCard, PmsCell, PmsHeader, PmsRow, type PmsColumn } from "../pms";
 import {
@@ -23,7 +24,7 @@ import { SettingsLayout } from "./index";
 
 const uid = () => `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-/** 阶段表列宽与 PmsHeader / PmsRow 共用，标题列用 titleContent 承载可编辑 Input。 */
+/** 阶段表列宽与 PmsHeader / PmsRow 共用，标题列用 titleContent 承载行内编辑字段。 */
 const STAGE_COLUMNS: PmsColumn[] = [
   { label: "Stage", w: "w-40" },
   { label: "English name", w: "w-40" },
@@ -114,7 +115,7 @@ export default function SettingsDefaults() {
                   title={stage.zh || stage.en}
                   titleW={STAGE_TITLE_W}
                   titleContent={
-                    <Input
+                    <LineInput
                       aria-label={t("Stage")}
                       value={stage.zh}
                       onChange={(event) => setStage(index, { zh: event.target.value })}
@@ -123,14 +124,14 @@ export default function SettingsDefaults() {
                   cells={
                     <>
                       <PmsCell w="w-40">
-                        <Input
+                        <LineInput
                           aria-label={t("English name")}
                           value={stage.en}
                           onChange={(event) => setStage(index, { en: event.target.value })}
                         />
                       </PmsCell>
                       <PmsCell w="w-64">
-                        <Input
+                        <LineInput
                           aria-label={t("Description")}
                           value={stage.description ?? ""}
                           onChange={(event) => setStage(index, { description: event.target.value })}

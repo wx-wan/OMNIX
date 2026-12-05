@@ -77,6 +77,8 @@ const SettingsDefaultsPage = Loadable(lazy(() => import('../views/workspace/sett
 // 导出模板管理
 const SettingsTemplatesPage = Loadable(lazy(() => import('../views/workspace/settings/templates')));
 const SettingsTemplateDetailPage = Loadable(lazy(() => import('../views/workspace/settings/templates/detail')));
+// 成本导航：成本维护 / 变量维护
+const SettingsCostPage = Loadable(lazy(() => import('../views/workspace/settings/cost')));
 // Contacts V1.0：联系人配置中心
 const SettingsContactsPage = Loadable(lazy(() => import('../views/workspace/settings/contacts')));
 // RBAC：权限管理
@@ -188,6 +190,7 @@ const Router = [
           { path: '/settings/defaults', element: <SettingsDefaultsPage /> },
           { path: '/settings/templates', element: <SettingsTemplatesPage /> },
           { path: '/settings/templates/:id', element: <SettingsTemplateDetailPage /> },
+          { path: '/settings/cost', element: <SettingsCostPage /> },
           { path: '/settings/contacts', element: <SettingsContactsPage /> },
           { path: '/settings/permissions', element: <SettingsPermissionsPage /> },
           { path: '/profile', element: <ProfilePage /> },

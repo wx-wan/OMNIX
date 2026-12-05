@@ -80,7 +80,14 @@ export function DatePicker({
       >
         {date
           ? variant === "inline"
-            ? formatDate(toISODate(date), zh ? "ch" : "en", "short")
+            ? zh ? (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <span>{date.getMonth() + 1}</span>
+                <span>月</span>
+                <span>{date.getDate()}</span>
+                <span>日</span>
+              </span>
+            ) : formatDate(toISODate(date), "en", "short")
             : date.toLocaleDateString()
           : <span>{placeholder}</span>}
         <CalendarIcon

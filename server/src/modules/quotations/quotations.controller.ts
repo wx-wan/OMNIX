@@ -7,12 +7,14 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from "@nestjs/common";
 import { MemberGuard } from "../auth/member.guard";
 import { QuotationsService } from "./quotations.service";
 import { CreateQuotationDto } from "./dto/create-quotation.dto";
 import { UpdateQuotationDto } from "./dto/update-quotation.dto";
+import { ReplaceQuotationLinesDto } from "./dto/quotation-line.dto";
 
 @Controller("quotations")
 export class QuotationsController {
@@ -26,6 +28,17 @@ export class QuotationsController {
   @Get(":id")
   findOne(@Param("id") id: string) {
     return this.svc.findOne(id);
+  }
+
+  @Get(":id/lines")
+  listLines(@Param("id") id: string) {
+    return this.svc.listLines(id);
+  }
+
+  @Put(":id/lines")
+  @UseGuards(MemberGuard)
+  replaceLines(@Param("id") id: string, @Body() dto: ReplaceQuotationLinesDto) {
+    return this.svc.replaceLines(id, dto.lines);
   }
 
   @Post()

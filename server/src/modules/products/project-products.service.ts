@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ProductMasterService } from "./product-master.service";
 import { nextRequirementNo } from "./product-number";
@@ -378,6 +378,98 @@ export class ProjectProductsService {
     return { ok: true };
   }
 
+  /** 项目产品沉淀为全局主档时，把最近一张设计单同步到产品「开发信息」。 */
+  private async syncDevelopmentInfoFromDesignOrder(projectProductId: string) {
+    const order = await this.prisma.designOrder.findFirst({
+      where: { projectProductId, deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        developmentTarget: true,
+        details: true,
+        status: true,
+      },
+    });
+    const pp = await this.prisma.projectProduct.findUnique({
+      where: { id: projectProductId },
+      include: { specs: { orderBy: { createdAt: "desc" }, take: 1 } },
+    });
+    if (!order || !pp?.productId) return;
+
+    const req = (pp.processRequirements ?? {}) as Record<string, unknown>;
+    const details = (
+      order.details && typeof order.details === "object" && !Array.isArray(order.details)
+        ? order.details
+        : {}
+    ) as Record<string, unknown>;
+    const packagingSnapshot = (
+      pp.specs[0]?.payload && typeof pp.specs[0].payload === "object"
+        ? pp.specs[0].payload
+        : {}
+    ) as Record<string, unknown>;
+    const str = (value: unknown) =>
+      typeof value === "string" && value.trim() ? value.trim() : null;
+    const number = (value: unknown) => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const packagingSize = (
+      req.packagingSize && typeof req.packagingSize === "object" ? req.packagingSize : {}
+    ) as Record<string, unknown>;
+    const attachments: { kind: string; name?: string; url: string }[] = [];
+    const collect = (key: string, kind: string) => {
+      if (!Array.isArray(details[key])) return;
+      for (const item of details[key] as Record<string, unknown>[]) {
+        if (item && typeof item.url === "string" && item.url) {
+          attachments.push({ kind, ...(item.name ? { name: String(item.name) } : {}), url: item.url });
+        }
+      }
+    };
+    collect("threeViews", "three_views_coloring");
+    collect("packagingImage", "packaging");
+    collect("engravingImage", "engraving");
+    collect("otherAttachments", "other");
+
+    await this.prisma.productDevelopmentInfo.upsert({
+      where: { productId: pp.productId },
+      create: {
+        productId: pp.productId,
+        developmentTarget: order.developmentTarget,
+        colorNo: str(req.colorNo),
+        weight: str(req.weight),
+        sampleQuantity: number(details.sampleQuantity),
+        functionalRequirement: str(req.functionalRequirement),
+        acceptanceCriteria: str(req.acceptanceCriteria),
+        packagingLength: number(packagingSize.length),
+        packagingWidth: number(packagingSize.width),
+        packagingHeight: number(packagingSize.height),
+        packagingRequirement: str(packagingSnapshot.packagingNote),
+        remark: str(details.remark),
+        attachments: attachments.length ? (attachments as Prisma.InputJsonValue) : Prisma.JsonNull,
+        sourceDesignOrderId: order.id,
+        sourceProjectProductId: pp.id,
+        status: order.status === "approved" ? "synced" : "draft",
+      },
+      update: {
+        developmentTarget: order.developmentTarget,
+        colorNo: str(req.colorNo),
+        weight: str(req.weight),
+        sampleQuantity: number(details.sampleQuantity),
+        functionalRequirement: str(req.functionalRequirement),
+        acceptanceCriteria: str(req.acceptanceCriteria),
+        packagingLength: number(packagingSize.length),
+        packagingWidth: number(packagingSize.width),
+        packagingHeight: number(packagingSize.height),
+        packagingRequirement: str(packagingSnapshot.packagingNote),
+        remark: str(details.remark),
+        attachments: attachments.length ? (attachments as Prisma.InputJsonValue) : Prisma.JsonNull,
+        sourceDesignOrderId: order.id,
+        sourceProjectProductId: pp.id,
+        status: order.status === "approved" ? "synced" : "draft",
+      },
+    });
+  }
+
   /** 项目产品沉淀为全局主档，并把已有项目关联指向新主档。 */
   async promoteToMaster(id: string, dto: PromoteProjectProductDto, actorId?: string) {
     const pp = await this.prisma.projectProduct.findUnique({
@@ -411,6 +503,7 @@ export class ProjectProductsService {
       where: { id },
       data: { productId: master.id },
     });
+    await this.syncDevelopmentInfoFromDesignOrder(id);
     return this.master.getMaster(master.id);
   }
 }

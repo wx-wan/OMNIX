@@ -137,6 +137,7 @@ export default function ExpenseDetailPage() {
                   key={file.url}
                   name={file.filename ?? file.name ?? file.url}
                   size="—"
+                  href={file.url}
                 />
               ))}
             </div>

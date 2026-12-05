@@ -6,7 +6,9 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
 } from "class-validator";
 
 // 任务新建字段：projectId 存前端工作区项目 id（工作区项目仍由前端快照承载，仅作字符串关联）
@@ -23,6 +25,13 @@ export class CreateTaskDto {
   @IsOptional()
   @IsString()
   status?: string; // todo | in_progress | review | done | closed
+
+  /** 事项表单逐控件进度（0–100）。 */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  progress?: number;
 
   @IsOptional()
   @IsString()

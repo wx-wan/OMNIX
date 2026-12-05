@@ -1,9 +1,11 @@
 import { Type } from "class-transformer";
 import {
   IsArray,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   ValidateNested,
@@ -56,7 +58,40 @@ export class ProductRequirementLineDto {
   requirementNo?: string;
 
   @IsOptional()
-  specs?: Record<string, unknown>; // 认证 / 包装 / 交付等结构化要求
+  @IsString()
+  specs?: string; // 兼容旧字段；实际规格数据以 processRequirements / specs 为准
+
+  @IsOptional()
+  @IsObject()
+  processRequirements?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsArray()
+  processes?: string[];
+
+  @IsOptional()
+  @IsString()
+  categoryId?: string;
+
+  @IsOptional()
+  @IsString()
+  customMode?: string;
+
+  @IsOptional()
+  @IsString()
+  demandImage?: string;
+
+  @IsOptional()
+  @IsString()
+  packagingMethod?: string;
+
+  @IsOptional()
+  @IsString()
+  packagingNote?: string;
+
+  @IsOptional()
+  @IsArray()
+  attachments?: Record<string, unknown>[];
 }
 
 /** 任务表单整表提交：一任务可产多条产品。 */
@@ -65,4 +100,8 @@ export class CreateTaskProductsDto {
   @ValidateNested({ each: true })
   @Type(() => ProductRequirementLineDto)
   items: ProductRequirementLineDto[];
+
+  @IsOptional()
+  @IsIn(["draft", "completed", "skipped", "cancelled"])
+  intent?: string;
 }

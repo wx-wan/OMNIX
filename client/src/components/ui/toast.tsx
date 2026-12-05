@@ -201,7 +201,7 @@ function Toaster({
   ...props
 }: ToastPrimitive.Provider.Props) {
   return (
-    <ToastProvider toastManager={toastManager} {...props}>
+    <ToastProvider toastManager={toastManager} timeout={5000} {...props}>
       {children}
       <ToastPortal>
         <ToastViewport>

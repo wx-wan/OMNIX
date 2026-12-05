@@ -55,7 +55,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { taskNo } from "src/api/workspace/task-no";
+import { compareTaskNo, taskNo } from "src/api/workspace/task-no";
+import { stageTaskProgress } from "src/api/workspace/project-progress";
+import { PmsProgressDetails } from "@/components/shared/pms-progress";
 
 const GROUPS = [
   { key: "in_progress", title: "In progress", hint: "being worked on or in review", statuses: ["in_progress", "review"] },
@@ -105,7 +107,7 @@ export default function StageDetailPage() {
     () =>
       projectTasks
         .filter((task) => task.sprintId === stageKey)
-        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+        .sort(compareTaskNo),
     [projectTasks, stageKey]
   );
   const tableGroups: ItemsTableGroup[] = useMemo(() => {
@@ -151,7 +153,7 @@ export default function StageDetailPage() {
   const doneCount = stageTasks.filter((task) =>
     ["done", "closed", "completed"].includes(task.status)
   ).length;
-  const progress = stageTasks.length ? Math.round((doneCount / stageTasks.length) * 100) : 0;
+  const progress = stageTaskProgress(stageTasks);
   const form = getStageForm(formKey);
   const stageName = stageLabel(stageKey, zh);
   const active = stageKey === currentStage;
@@ -364,14 +366,7 @@ export default function StageDetailPage() {
               </span>
             </div>
             {/* Progress */}
-            <div className="border-b border-border px-5 py-4">
-              <div className="mb-1 flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">{t("Progress")}</span>
-                <span className="font-medium text-foreground">{progress}%</span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-teal-400/10">
-                <div className="h-full rounded-full bg-teal-500 transition-all" style={{ width: `${progress}%` }} />
-              </div>
+            <PmsProgressDetails variant="stage" label={t("Progress")} value={progress}>
               <p className="mt-1 text-xs text-muted-foreground">
                 {dayInfo
                   ? dayInfo.sinceStart < 0
@@ -388,7 +383,7 @@ export default function StageDetailPage() {
                         })
                   : null}
               </p>
-            </div>
+            </PmsProgressDetails>
             {/* Fields */}
             <div className="divide-y divide-border text-sm">
               <div className="flex items-center justify-between px-5 py-3">

@@ -1,7 +1,9 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CreateQuotationDto } from "./dto/create-quotation.dto";
 import { UpdateQuotationDto } from "./dto/update-quotation.dto";
+import { QuotationLineInput } from "./dto/quotation-line.dto";
 
 type QuotationRow = {
   id: string;
@@ -19,6 +21,29 @@ type QuotationRow = {
   documentJson: string | null;
   amount: unknown;
   notes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type QuotationLineRow = {
+  id: string;
+  quotationId: string;
+  projectProductId: string | null;
+  position: number;
+  componentNo: string | null;
+  name: string;
+  mode: string;
+  material: string | null;
+  color: string | null;
+  hardness: string | null;
+  shore: string | null;
+  weight: unknown;
+  process: unknown;
+  unitQuantity: number;
+  unitCost: unknown;
+  unitPrice: unknown;
+  calc: unknown;
+  note: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -65,7 +90,14 @@ export class QuotationsService {
         paymentTerms: dto.paymentTerms ?? null,
         tradeTerms: dto.tradeTerms ?? null,
         deliveryDate: dto.deliveryDate ? new Date(dto.deliveryDate) : null,
-        linesJson: JSON.stringify(dto.calculation ?? {}),
+        ...(dto.lines
+          ? {
+              lines: { create: dto.lines.map((line, index) => this.toLineData(line, index)) },
+              ...(dto.calculation !== undefined
+                ? { linesJson: JSON.stringify(dto.calculation) }
+                : {}),
+            }
+          : { linesJson: JSON.stringify(dto.calculation ?? {}) }),
         templateId: dto.templateId ?? null,
         documentJson: dto.documentJson ? JSON.stringify(dto.documentJson) : null,
         amount: dto.amount ?? null,
@@ -98,9 +130,16 @@ export class QuotationsService {
         ...(dto.deliveryDate !== undefined
           ? { deliveryDate: dto.deliveryDate ? new Date(dto.deliveryDate) : null }
           : {}),
-        ...(dto.calculation !== undefined
-          ? { linesJson: JSON.stringify(dto.calculation) }
-          : {}),
+        ...(dto.lines !== undefined
+          ? {
+              lines: { deleteMany: {}, create: dto.lines.map((line, index) => this.toLineData(line, index)) },
+              ...(dto.calculation !== undefined
+                ? { linesJson: JSON.stringify(dto.calculation) }
+                : {}),
+            }
+          : dto.calculation !== undefined
+            ? { linesJson: JSON.stringify(dto.calculation) }
+            : {}),
         ...(dto.templateId !== undefined ? { templateId: dto.templateId } : {}),
         ...(dto.documentJson !== undefined
           ? { documentJson: dto.documentJson ? JSON.stringify(dto.documentJson) : null }
@@ -116,6 +155,75 @@ export class QuotationsService {
   async remove(id: string) {
     await this.ensureExists(id);
     await this.prisma.quotation.delete({ where: { id } });
+  }
+
+  async listLines(quotationId: string) {
+    await this.ensureExists(quotationId);
+    const rows = await this.prisma.quotationLine.findMany({
+      where: { quotationId },
+      orderBy: { position: "asc" },
+    });
+    return rows.map((row) => this.toLineDto(row as QuotationLineRow));
+  }
+
+  async replaceLines(quotationId: string, lines: QuotationLineInput[]) {
+    await this.ensureExists(quotationId);
+    await this.prisma.quotationLine.deleteMany({ where: { quotationId } });
+    if (lines.length) {
+      await this.prisma.quotationLine.createMany({
+        data: lines.map((line, index) => ({
+          quotationId,
+          ...this.toLineData(line, index),
+        })),
+      });
+    }
+    return this.listLines(quotationId);
+  }
+
+  private toLineData(line: QuotationLineInput, index: number) {
+    return {
+      projectProductId: line.projectProductId ?? null,
+      position: line.position ?? index,
+      componentNo: line.componentNo ?? null,
+      name: line.name,
+      mode: line.mode ?? "vinyl",
+      material: line.material ?? null,
+      color: line.color ?? null,
+      hardness: line.hardness ?? null,
+      shore: line.shore ?? null,
+      weight: line.weight ?? null,
+      process: (line.process as unknown as Prisma.InputJsonValue) ?? undefined,
+      unitQuantity: line.unitQuantity ?? 1,
+      unitCost: line.unitCost ?? null,
+      unitPrice: line.unitPrice ?? null,
+      calc: (line.calc as unknown as Prisma.InputJsonValue) ?? undefined,
+      note: line.note ?? null,
+    };
+  }
+
+  private toLineDto(line: QuotationLineRow) {
+    return {
+      id: line.id,
+      quotationId: line.quotationId,
+      projectProductId: line.projectProductId,
+      position: line.position,
+      componentNo: line.componentNo,
+      name: line.name,
+      mode: line.mode,
+      material: line.material,
+      color: line.color,
+      hardness: line.hardness,
+      shore: line.shore,
+      weight: line.weight == null ? null : Number(line.weight),
+      process: line.process,
+      unitQuantity: line.unitQuantity,
+      unitCost: line.unitCost == null ? null : Number(line.unitCost),
+      unitPrice: line.unitPrice == null ? null : Number(line.unitPrice),
+      calc: line.calc,
+      note: line.note,
+      createdAt: line.createdAt.toISOString(),
+      updatedAt: line.updatedAt.toISOString(),
+    };
   }
 
   private async ensureExists(id: string) {

@@ -3,7 +3,15 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, useAnimate, useReducedMotion } from "motion/react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 type Phase = "idle" | "eating" | "done";
@@ -11,16 +19,16 @@ type Phase = "idle" | "eating" | "done";
 // Built from plain elements so the lid can swing on a real hinge
 function TrashCan() {
   return (
-    <span data-can className="relative z-20 block h-5 w-4">
+    <span data-can className="relative z-20 block h-4 w-3.5">
       {/* Lid, hinged on its bottom left corner like a door */}
-      <span data-lid className="absolute inset-x-0 top-0.5 block h-1 origin-bottom-left">
-        <span className="absolute top-0 left-1/2 block h-0.5 w-1.5 -translate-x-1/2 -translate-y-full rounded-t-sm bg-current" />
+      <span data-lid className="absolute inset-x-0 top-0.5 block h-0.5 origin-bottom-left">
+        <span className="absolute top-0 left-1/2 block h-0.5 w-1 -translate-x-1/2 -translate-y-full rounded-t-sm bg-current" />
         <span className="block size-full rounded-sm bg-current" />
       </span>
       {/* Body */}
-      <span className="absolute inset-x-0.5 top-2 bottom-0 flex justify-center gap-1 rounded-b-sm bg-current pt-1">
-        <span className="bg-background/70 block h-2 w-px rounded-full" />
-        <span className="bg-background/70 block h-2 w-px rounded-full" />
+      <span className="absolute inset-x-0.5 top-1.5 bottom-0 flex justify-center gap-0.5 rounded-b-sm bg-current pt-0.5">
+        <span className="bg-background/70 block h-1.5 w-px rounded-full" />
+        <span className="bg-background/70 block h-1.5 w-px rounded-full" />
       </span>
     </span>
   );
@@ -29,11 +37,15 @@ function TrashCan() {
 export default function Button22({
   onClick,
   disabled = false,
+  animated = true,
+  resetAfterClick = false,
   className,
   children,
 }: {
   onClick?: () => void | Promise<void>;
   disabled?: boolean;
+  animated?: boolean;
+  resetAfterClick?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
@@ -47,6 +59,10 @@ export default function Button22({
 
   const handleClick = async () => {
     if (disabled) return;
+    if (!animated) {
+      await onClick?.();
+      return;
+    }
     if (phase === "done") {
       setPhase("idle");
       return;
@@ -55,6 +71,7 @@ export default function Button22({
     if (reduce) {
       setPhase("done");
       await onClick?.();
+      if (resetAfterClick) setPhase("idle");
       return;
     }
     setPhase("eating");
@@ -94,6 +111,7 @@ export default function Button22({
     setPhase("done");
     animate("[data-can]", { rotate: [0, -10, 8, -4, 0] }, { duration: 0.4 });
     await onClick?.();
+    if (resetAfterClick) setPhase("idle");
   };
 
   const showLabel = phase !== "done";
@@ -109,8 +127,8 @@ export default function Button22({
       aria-label={phase === "done" ? t("Deleted") : label}
       className={cn(
         buttonVariants({ variant: "destructive", size: "default" }),
-        "flex cursor-pointer items-center justify-center rounded-lg outline-none",
-        showLabel ? "gap-2.5" : "w-8",
+        "flex cursor-pointer items-center justify-center rounded-lg outline-none transition-colors hover:bg-destructive/20! hover:text-destructive!",
+        showLabel ? "gap-2" : "w-8",
         className,
       )}
     >
@@ -133,5 +151,61 @@ export default function Button22({
         </span>
       )}
     </motion.button>
+  );
+}
+
+export function DeleteConfirmPopover({
+  open,
+  onOpenChange,
+  children,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  triggerClassName,
+  align = "end",
+  side = "bottom",
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
+  confirmLabel?: ReactNode;
+  onConfirm: () => void | Promise<void>;
+  triggerClassName?: string;
+  align?: "start" | "center" | "end";
+  side?: "top" | "right" | "bottom" | "left";
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger
+        nativeButton={false}
+        render={<span className={cn("inline-flex", triggerClassName)} />}
+      >
+        {children}
+      </PopoverTrigger>
+      <PopoverContent align={align} side={side} className="w-64 p-3">
+        <PopoverHeader>
+          <PopoverTitle>{title ?? t("Delete")}</PopoverTitle>
+          {description ? <PopoverDescription>{description}</PopoverDescription> : null}
+        </PopoverHeader>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            {t("Cancel")}
+          </Button>
+          <Button22
+            onClick={async () => {
+              onOpenChange(false);
+              await onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </Button22>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

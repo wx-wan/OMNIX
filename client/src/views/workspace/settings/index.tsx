@@ -24,6 +24,7 @@ const TABS = [
   { label: "API Keys", to: "/settings/api-keys" },
   { label: "Preferences", to: "/settings/defaults" },
   { label: "Templates", to: "/settings/templates" },
+  { label: "Cost", to: "/settings/cost" },
   { label: "Contacts", to: "/settings/contacts" },
   { label: "Permissions", to: "/settings/permissions" },
   { label: "Layout", to: "/settings/layout" },

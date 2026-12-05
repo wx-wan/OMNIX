@@ -250,9 +250,11 @@ function ContactPersonCard({
             <Button type="button" variant="ghost" size="icon-xs" title={t("Move down")} onClick={onMoveDown} disabled={!canMoveDown}>
               <ChevronDown />
             </Button>
-            <Button type="button" variant="ghost" size="icon-xs" title={t("Remove")} onClick={onRemove} disabled={!canRemove}>
-              <Trash2 />
-            </Button>
+            {canRemove ? (
+              <Button type="button" variant="ghost" size="icon-xs" title={t("Remove")} onClick={onRemove}>
+                <Trash2 />
+              </Button>
+            ) : null}
           </div>
         )}
       </div>
@@ -291,18 +293,19 @@ function ContactPersonCard({
                 value={item.account}
                 onChange={(e) => setSocial(i, "account", e.target.value)}
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                className="rounded-full"
-                style={{ borderRadius: 9999 }}
-                aria-label={t("Remove")}
-                disabled={contact.socialAccounts.length === 1}
-                onClick={() => onChange({ socialAccounts: contact.socialAccounts.filter((_, at) => at !== i) })}
-              >
-                <Minus />
-              </Button>
+              {contact.socialAccounts.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  className="rounded-full"
+                  style={{ borderRadius: 9999 }}
+                  aria-label={t("Remove")}
+                  onClick={() => onChange({ socialAccounts: contact.socialAccounts.filter((_, at) => at !== i) })}
+                >
+                  <Minus />
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
@@ -333,18 +336,19 @@ function ContactPersonCard({
                 value={item.number}
                 onChange={(e) => setPhone(i, "number", e.target.value)}
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                className="rounded-full"
-                style={{ borderRadius: 9999 }}
-                aria-label={t("Remove")}
-                disabled={contact.phoneNumbers.length === 1}
-                onClick={() => onChange({ phoneNumbers: contact.phoneNumbers.filter((_, at) => at !== i) })}
-              >
-                <Minus />
-              </Button>
+              {contact.phoneNumbers.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  className="rounded-full"
+                  style={{ borderRadius: 9999 }}
+                  aria-label={t("Remove")}
+                  onClick={() => onChange({ phoneNumbers: contact.phoneNumbers.filter((_, at) => at !== i) })}
+                >
+                  <Minus />
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"

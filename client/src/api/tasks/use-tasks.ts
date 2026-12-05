@@ -7,6 +7,8 @@ export type TaskInput = {
   title: string;
   description?: string;
   status?: string;
+  /** 表单逐控件进度，保存时回写到任务记录。 */
+  progress?: number | null;
   priority?: string;
   type?: string;
   action?: string | null;

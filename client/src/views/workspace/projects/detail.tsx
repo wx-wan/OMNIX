@@ -73,8 +73,9 @@ import {
 } from "src/api/workspace/project-stages";
 import { PmsAvatar, PriorityMenu } from "../pms";
 import { PeopleField } from "../people-field";
-import { taskNo } from "src/api/workspace/task-no";
-import { projectProgress } from "src/api/workspace/project-progress";
+import { compareTaskNo, taskNo } from "src/api/workspace/task-no";
+import { projectProgress, stageTaskProgress } from "src/api/workspace/project-progress";
+import { PmsProgressDetails, progressText } from "@/components/shared/pms-progress";
 import { ProgressTicker } from "./progress-ticker";
 import { StackRipple } from "@/components/shadcn-dashboard/animated-list/animated-list-03";
 import Loading from "@/components/shadcn-dashboard/spinner/loading";
@@ -91,6 +92,7 @@ import {
 } from "./project-actions";
 import IssuesPage from "../issues";
 import { useIssues } from "src/api/issues/use-issues";
+import { useCustomer } from "@/api/customers/use-customers";
 import TasksPage from "../tasks";
 
 /**
@@ -258,6 +260,8 @@ export default function ProjectDetailPage() {
   const allProjects = snap?.projects ?? [];
   const projectIndex = allProjects.findIndex((item) => item.id === id);
   const project = allProjects[projectIndex];
+  /** 项目侧 customer_id 是客户/项目互列关联的唯一业务字段。 */
+  const { data: linkedCustomer } = useCustomer(project?.customerId ?? null);
   const no = projectNo(id, projectIndex);
   const currentStage = projectStage(id, projectIndex);
 
@@ -357,7 +361,7 @@ export default function ProjectDetailPage() {
       toast.success(t("Saved successfully"))
     );
   };
-  /** 进度按真实的「已完成(任务+问题)/总计(任务+问题)」计算，空项目为 0%。 */
+  /** 进度统一取 projectProgress：所有任务/问题进度（含部分完成）平均值，空项目为 0%。 */
   const progress = projectProgress(id, dbTasks, dbIssues);
 
   const members = project.memberIds
@@ -417,7 +421,7 @@ export default function ProjectDetailPage() {
   const comingUpItems = [...data.tasks]
     .filter((task) => task.sprintId === currentStage)
     .filter((task) => task.status !== "done" && task.status !== "closed")
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+    .sort(compareTaskNo)
     .map((task) => {
     const stage = STAGE_ICON[task.sprintId ?? ""] ?? STAGE_ICON.requirement;
     const Icon = stage.icon;
@@ -453,7 +457,7 @@ export default function ProjectDetailPage() {
 
   /** Sprint 进度以归属该 Sprint 的任务为准（task.sprintId），与任务列表/编号同源。 */
   const sprintTasks = (sprint: (typeof data.sprints)[number]) =>
-    dbTasks.filter((task) => task.sprintId === sprint.id);
+    dbTasks.filter((task) => task.sprintId === sprint.id).sort(compareTaskNo);
   const isTaskDone = (status: string) =>
     status === "done" || status === "closed" || status === "completed";
   const sprintDone = (sprint: (typeof data.sprints)[number]) =>
@@ -463,7 +467,8 @@ export default function ProjectDetailPage() {
    * 阶段卡片：9 个固定阶段，每个阶段通过 task.sprintId === stage.key 关联任务，
    * 卡片底部的彩色块与「x/y done · N%」直接反映该阶段任务完成进度。
    */
-  const stageTasks = (stageKey: string) => dbTasks.filter((task) => task.sprintId === stageKey);
+  const stageTasks = (stageKey: string) =>
+    dbTasks.filter((task) => task.sprintId === stageKey).sort(compareTaskNo);
   const stageCards = STAGES.map((stage, i) => {
     const finished = i < stageIndexOf(currentStage);
     const active = stage.key === currentStage;
@@ -512,6 +517,7 @@ export default function ProjectDetailPage() {
       })),
       done: tasks.filter((task) => isTaskDone(task.status)).length,
       total: tasks.length,
+      progress: stageTaskProgress(tasks),
       editable: false,
       sprintId: "",
     };
@@ -551,6 +557,7 @@ export default function ProjectDetailPage() {
       })),
       done,
       total,
+      progress: stageTaskProgress(tasks),
       editable: true,
       sprintId: sprint.id,
     };
@@ -664,7 +671,7 @@ export default function ProjectDetailPage() {
               as="h1"
               value={project.name}
               onCommit={(next) => next && saveField({ name: next })}
-              className="text-2xl font-semibold tracking-tight"
+              className="text-detail-title font-semibold tracking-tight"
               label={t("Click to edit")}
             />
             <span className="text-sm font-medium text-blue-500">{no}</span>
@@ -1009,9 +1016,7 @@ export default function ProjectDetailPage() {
                                 <span className="font-semibold text-foreground">
                                   {card.done}
                                 </span>/{card.total} {tr("done", "完成")} ·{" "}
-                                {card.total
-                                  ? Math.round((card.done / card.total) * 100)
-                                  : 0}%
+                                {progressText(card.progress)}
                               </span>
                             </div>
                           </div>
@@ -1204,37 +1209,7 @@ export default function ProjectDetailPage() {
             <div className="border-b border-border px-5 py-4">
               <h2 className="text-sm font-medium">{t("Details")}</h2>
             </div>
-            <div className="space-y-2 border-b border-border px-5 py-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">{t("Progress")}</span>
-                <span className="text-sm font-medium text-blue-500">{progress}%</span>
-              </div>
-              <div className="flex h-1.5 flex-wrap gap-3 [&>div]:h-1.5">
-                <div className="relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-blue-500/10">
-                  <div
-                    className="h-full bg-blue-500 transition-all"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-                <span
-                  role="presentation"
-                  style={{
-                    clipPath: "inset(50%)",
-                    overflow: "hidden",
-                    whiteSpace: "nowrap",
-                    border: 0,
-                    padding: 0,
-                    width: 1,
-                    height: 1,
-                    margin: 0,
-                    position: "fixed",
-                    top: 0,
-                    left: 0,
-                  }}
-                >
-                  x
-                </span>
-              </div>
+            <PmsProgressDetails label={t("Progress")} value={progress}>
               <ProgressTicker
                 done={data.closedIssues + data.doneTasks}
                 total={data.issues.length + data.tasks.length}
@@ -1245,10 +1220,23 @@ export default function ProjectDetailPage() {
                 progress={progress}
                 zh={zh}
               />
-            </div>
+            </PmsProgressDetails>
             <div className="divide-y divide-border">
               {detailRow(t("Project No."), no)}
               {detailRow(t("Stage"), stageLabel(currentStage, zh))}
+              {detailRow(
+                t("Customer"),
+                project?.customerId && linkedCustomer ? (
+                  <Link
+                    to={`/apps/customers/${project.customerId}`}
+                    className="block truncate text-blue-500 hover:underline"
+                  >
+                    {linkedCustomer.name}
+                  </Link>
+                ) : (
+                  "—"
+                )
+              )}
               {detailRow(
                 t("Lead"),
                 <LeadSelect

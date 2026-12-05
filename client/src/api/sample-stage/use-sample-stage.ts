@@ -42,12 +42,16 @@ export type DesignOrderRecord = {
   projectProductId: string | null;
   projectProduct: SampleStageProduct | null;
   sourceTaskId: string | null;
+  productName: string | null;
   workType: string;
+  developmentTarget?: string | null;
   taskCategory: string | null;
   deliverables: string | null;
   details: Record<string, unknown> | null;
   dueDate: string | null;
   status: string;
+  sampleFeeStatus?: string;
+  sampleFeeExpenseId?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -69,6 +73,32 @@ export type SampleOrderRecord = {
   recipient: string | null;
   details: Record<string, unknown> | null;
   status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DesignConfirmationRecord = {
+  id: string;
+  number: string | null;
+  projectId: string | null;
+  projectProductId: string | null;
+  projectProduct: SampleStageProduct | null;
+  sourceTaskId: string | null;
+  designOrderId: string | null;
+  designOrderSnapshot: Record<string, unknown> | null;
+  contentConfirmed: boolean;
+  designFiles: { name: string; url: string }[];
+  designDrafts: { name: string; url: string; uploadedAt?: string }[];
+  dueDate: string | null;
+  actualCompletedAt: string | null;
+  cycleDays: number | null;
+  businessConfirmResult: string | null;
+  businessConfirmRemark: string | null;
+  businessConfirmedBy: string | null;
+  businessConfirmedAt: string | null;
+  status: string;
+  delayReason: string | null;
+  remark: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -96,7 +126,9 @@ export type DesignOrderInput = {
   projectId?: string | null;
   projectProductId: string;
   sourceTaskId?: string | null;
+  productName?: string | null;
   workType?: string;
+  developmentTarget?: string | null;
   taskCategory?: string | null;
   deliverables?: string | null;
   dueDate?: string | null;
@@ -116,6 +148,20 @@ export type SampleOrderInput = {
   recipient?: string | null;
   details?: Record<string, unknown> | null;
   status?: string;
+};
+
+export type DesignConfirmationInput = {
+  projectId?: string | null;
+  projectProductId?: string | null;
+  sourceTaskId?: string | null;
+  designOrderId?: string | null;
+  contentConfirmed?: boolean;
+  designFiles?: { name: string; url: string }[];
+  designDrafts?: { name: string; url: string; uploadedAt?: string }[];
+  businessConfirmResult?: string | null;
+  businessConfirmRemark?: string | null;
+  delayReason?: string | null;
+  remark?: string | null;
 };
 
 const KEY = "/api/sample-stage";
@@ -142,6 +188,13 @@ export function useDesignOrders(filters: SampleStageFilters = {}) {
 
 export function useSampleOrders(filters: SampleStageFilters = {}) {
   return useSWR<SampleOrderRecord[]>(listKey("sample-orders", filters), getFetcher);
+}
+
+export function useDesignConfirmations(filters: SampleStageFilters = {}) {
+  return useSWR<DesignConfirmationRecord[]>(
+    listKey("design-confirmations", filters),
+    getFetcher,
+  );
 }
 
 export async function createSampleRequest(input: SampleRequestInput) {
@@ -176,6 +229,24 @@ export async function createSampleOrder(input: SampleOrderInput) {
 
 export async function updateSampleOrder(id: string, input: SampleOrderInput) {
   const updated = (await patchFetcher(`${KEY}/sample-orders/${id}`, input)) as SampleOrderRecord;
+  await revalidateSampleStage();
+  return updated;
+}
+
+export async function createDesignConfirmation(input: DesignConfirmationInput) {
+  const created = (await postFetcher(
+    `${KEY}/design-confirmations`,
+    input,
+  )) as DesignConfirmationRecord;
+  await revalidateSampleStage();
+  return created;
+}
+
+export async function updateDesignConfirmation(id: string, input: DesignConfirmationInput) {
+  const updated = (await patchFetcher(
+    `${KEY}/design-confirmations/${id}`,
+    input,
+  )) as DesignConfirmationRecord;
   await revalidateSampleStage();
   return updated;
 }

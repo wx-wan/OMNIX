@@ -77,6 +77,8 @@ export interface WsIssue {
   reporterId: string | null;
   /** 首选项标记的必做事项：不允许删除。 */
   mandatory?: boolean;
+  /** 由首选项默认事项生成：项目内不允许删除。 */
+  fromDefaults?: boolean;
   assigneeId: string | null;
   sprintId: string | null;
   milestone: string | null;
@@ -93,6 +95,8 @@ export interface WsTask {
   title: string;
   description: string;
   status: string;
+  /** 事项表单逐控件进度（0–100）；完成态按 100% 计入项目进度。 */
+  progress?: number | null;
   priority: string;
   /** 事项类型：output 输出 | prompt 提示 | input 输入。 */
   type: string;
@@ -102,7 +106,11 @@ export interface WsTask {
   assigneeId: string | null;
   /** 首选项标记的必做事项：不允许删除。 */
   mandatory?: boolean;
+  /** 由首选项默认事项生成：项目内不允许删除。 */
+  fromDefaults?: boolean;
   dueDate: string | null;
+  /** 进入完成态时写入的实际完成时间；退出完成态清空。 */
+  completedAt?: string | null;
   sprintId: string | null;
   estimate: number | null;
   projectId: string;

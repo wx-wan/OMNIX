@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Copy, Download, FileSpreadsheet, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Copy, Download, FileSpreadsheet, MoreHorizontal, Pencil } from "lucide-react";
 import quotationTemplate from "@/assets/quotation-template.json";
 import {
   createQuotationTemplate,
@@ -9,10 +9,11 @@ import {
   useQuotationTemplates,
   type QuotationTemplate,
 } from "@/api/quotation-templates/use-quotation-templates";
+import Button22, { DeleteConfirmPopover } from "@/components/shadcn-dashboard/button/button-22";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { LineInput } from "@/components/shadcn-dashboard/input/line-input";
 import {
   PmsCard,
   PmsCell,
@@ -36,6 +37,7 @@ export default function SettingsTemplates() {
   const { templates, isLoading } = useQuotationTemplates();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const run = async (action: () => Promise<unknown>, success?: string) => {
     try {
@@ -78,10 +80,8 @@ export default function SettingsTemplates() {
       t("Template created"),
     );
 
-  const deleteTemplate = (template: QuotationTemplate) => {
-    if (!window.confirm(t("Delete this template?"))) return;
-    void run(() => removeQuotationTemplate(template.id), t("Template deleted"));
-  };
+  const deleteTemplate = (template: QuotationTemplate) =>
+    run(() => removeQuotationTemplate(template.id), t("Template deleted"));
 
   const downloadTemplate = (template: QuotationTemplate) => {
     const blob = new Blob([JSON.stringify(template.sheetSnapshot, null, 2)], {
@@ -140,7 +140,7 @@ export default function SettingsTemplates() {
                 titleW={TITLE_W}
                 titleContent={
                   renamingId === template.id ? (
-                    <Input
+                    <LineInput
                       autoFocus
                       aria-label={t("Template name")}
                       value={renameValue}
@@ -200,15 +200,21 @@ export default function SettingsTemplates() {
                       >
                         <Download className="size-4" /> {t("Download JSON")}
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="justify-start text-destructive hover:text-destructive"
-                        onClick={() => deleteTemplate(template)}
+                      <DeleteConfirmPopover
+                        open={deleteId === template.id}
+                        onOpenChange={(open) => setDeleteId(open ? template.id : null)}
+                        title={t("Delete this template?")}
+                        description={template.name}
+                        onConfirm={() => deleteTemplate(template)}
+                        triggerClassName="w-full"
+                        side="left"
+                        align="start"
                       >
-                        <Trash2 className="size-4" /> {t("Delete")}
-                      </Button>
+                        <Button22
+                          animated={false}
+                          className="h-8 w-full justify-start bg-transparent px-3 text-destructive shadow-none"
+                        />
+                      </DeleteConfirmPopover>
                     </div>
                   </PmsPopover>
                 }
