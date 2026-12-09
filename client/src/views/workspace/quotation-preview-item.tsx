@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CircleCheck, Download } from "lucide-react";
+import { CircleCheck, Download, Loader2 } from "lucide-react";
 import quotationTemplate from "@/assets/quotation-template.json";
 import { Button } from "@/components/ui/button";
 import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
@@ -164,12 +164,12 @@ export function QuotationPreviewItem({
           <span className="truncate text-sm font-medium text-blue-500">{linked.number}</span>
         </div>
         <div className="flex items-center gap-2">
-          <ButtonSaveDemo className="h-7" onClick={() => void save()} disabled={saving}>
-            {saving ? "…" : t("Save")}
+          <ButtonSaveDemo className="h-7" onClick={() => void save()} loading={saving}>
+            {t("Save")}
           </ButtonSaveDemo>
           <Button size="sm" onClick={() => void download()} disabled={downloading}>
-            <Download className="size-3.5" />
-            {downloading ? "…" : t("Download Excel")}
+            {downloading ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+            {t("Download Excel")}
           </Button>
           <Button
             size="sm"
@@ -177,8 +177,10 @@ export function QuotationPreviewItem({
             onClick={() => void markSent()}
             disabled={sent || marking || !taskId}
           >
-            <CircleCheck className={sent ? "size-3.5 text-teal-500" : "size-3.5"} />
-            {marking ? "…" : sent ? t("Sent") : t("Mark as sent")}
+            {marking
+              ? <Loader2 className="size-3.5 animate-spin" />
+              : <CircleCheck className={sent ? "size-3.5 text-teal-500" : "size-3.5"} />}
+            {sent ? t("Sent") : t("Mark as sent")}
           </Button>
         </div>
       </div>

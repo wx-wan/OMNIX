@@ -9,7 +9,7 @@ export type ItemFormProgress = {
 };
 
 const FORM_DRIVEN_ACTIONS = [
-  "product-requirement", "contact", "customer", "quotation", "quotation-preview", "expense",
+  "product-requirement", "contact", "customer", "quotation", "quotation-preview", "quotation-feedback", "expense",
   "sample-request", "design-order", "design-confirm", "sample-order", "sample-shipping",
   "product-archive", "product-bom",
 ] as const;

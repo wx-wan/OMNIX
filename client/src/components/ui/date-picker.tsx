@@ -4,6 +4,7 @@ import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate } from "src/api/workspace/use-workspace";
 import { Calendar } from "@/components/ui/calendar";
+import { inputClassName } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export interface DatePickerProps {
@@ -65,7 +66,7 @@ export function DatePicker({
               "w-full justify-start text-left font-normal outline-none",
               !date && "text-muted-foreground",
               variant === "field"
-                ? "inline-flex h-9 items-center rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+                ? cn(inputClassName, "inline-flex items-center justify-start text-left font-normal")
                 : null,
               variant === "cell"
                 ? "inline-flex h-8 w-32 items-center rounded-md border bg-background px-2 text-sm text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"

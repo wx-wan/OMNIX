@@ -55,6 +55,9 @@ export class CreateCustomerDto {
   @IsOptional() @IsString() @MaxLength(40) fax?: string;
   @IsOptional() @IsEmail() @MaxLength(120) email?: string;
   @IsOptional() @IsString() @MaxLength(1000) remark?: string;
+  @IsOptional() @IsString() @MaxLength(120) payerName?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) payerBank?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) payerAccount?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CustomerContactDto)
   contacts?: CustomerContactDto[];
 }
@@ -76,6 +79,9 @@ export class UpdateCustomerDto {
   @IsOptional() @IsString() @MaxLength(40) fax?: string;
   @IsOptional() @IsEmail() @MaxLength(120) email?: string;
   @IsOptional() @IsString() @MaxLength(1000) remark?: string;
+  @IsOptional() @IsString() @MaxLength(120) payerName?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) payerBank?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) payerAccount?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CustomerContactDto)
   contacts?: CustomerContactDto[];
   @IsOptional() @IsBoolean() archived?: boolean;

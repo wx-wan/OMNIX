@@ -137,8 +137,8 @@ export function CustomerProfileForm({
         >
           <CirclePlus /> {t("Add contact")}
         </Button>
-        <ButtonSaveDemo type="submit" disabled={submitting || !form.name.trim()}>
-          {submitting ? "…" : t("Save")}
+        <ButtonSaveDemo type="submit" disabled={!form.name.trim()} loading={submitting}>
+          {t("Save")}
         </ButtonSaveDemo>
       </div>
     </form>

@@ -1,5 +1,5 @@
 import useSWR, { mutate as globalMutate } from "swr";
-import { getFetcher, patchFetcher, postFetcher } from "@/api/global-fetcher";
+import { getFetcher, patchFetcher, postFetcher, putFetcher } from "@/api/global-fetcher";
 import type { WsTask } from "src/types/apps/workspace";
 import { nextStage, STAGE_KEYS, type StageKey } from "src/api/workspace/project-stages";
 
@@ -90,6 +90,22 @@ export async function removeTask(id: string) {
     throw new Error(body.message ?? "删除失败");
   }
   await revalidateTasks();
+}
+
+/** 当前用户在任务批注上的已读条数（按字段标签，未读为追加在尾部的新条目）。 */
+export type AnnotationReads = Record<string, number>;
+
+export function useAnnotationReads(taskId?: string) {
+  const url = taskId ? `${KEY}/${taskId}/annotation-reads` : null;
+  const { data, mutate } = useSWR<{ reads: AnnotationReads }>(url, getFetcher);
+  return { reads: data?.reads ?? {}, mutate };
+}
+
+/** 标记字段批注已读：把该字段已读条数写入当前用户记录。 */
+export async function markAnnotationsRead(taskId: string, reads: AnnotationReads) {
+  return (await putFetcher(`${KEY}/${taskId}/annotation-reads`, { reads })) as {
+    reads: AnnotationReads;
+  };
 }
 
 /** 任务真实入库：走 /api/tasks 后端 CRUD，替换此前的 MSW 快照示例数据。 */

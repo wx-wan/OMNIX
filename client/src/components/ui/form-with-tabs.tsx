@@ -19,6 +19,7 @@ export type FormWithTabsProps = {
   empty?: ReactNode
   tabsLabel?: string
   className?: string
+  tabsListClassName?: string
   contentClassName?: string
   footerClassName?: string
 }
@@ -32,6 +33,7 @@ export function FormWithTabs({
   empty,
   tabsLabel,
   className,
+  tabsListClassName,
   contentClassName,
   footerClassName,
 }: FormWithTabsProps) {
@@ -49,22 +51,28 @@ export function FormWithTabs({
   return (
     <Tabs value={selectedValue} onValueChange={handleValueChange} className="w-full min-w-0 gap-0!">
       <Card className={cn("w-full py-0!", className)}>
-        <CardHeader className="w-full border-b border-border p-0! overflow-x-auto sm:overflow-hidden">
-          <TabsList
-            aria-label={tabsLabel}
-            className="w-full! h-auto! bg-background! p-0! rounded-none! gap-0! min-w-max!"
-          >
-            {tabs.map((tab) => (
-              <TabsTrigger
-                key={tab.value}
-                value={tab.value}
-                className="flex min-w-0 items-center gap-2 cursor-pointer shadow-none! rounded-none! h-11! sm:h-14! px-2! sm:px-3! border-b-2! border-b-transparent -mb-px data-active:border-b-primary! data-active:text-primary! data-active:bg-transparent!"
-              >
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </CardHeader>
+        {tabs.length > 1 ? (
+          <CardHeader className="w-full border-b border-border p-0! overflow-x-auto sm:overflow-hidden">
+            <TabsList
+              aria-label={tabsLabel}
+              className={cn(
+                "h-auto! bg-background! p-0! rounded-none! gap-0! min-w-max!",
+                !tabsListClassName && "w-full!",
+                tabsListClassName,
+              )}
+            >
+              {tabs.map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="flex min-w-0 items-center gap-2 cursor-pointer shadow-none! rounded-none! h-11! sm:h-14! px-2! sm:px-3! border-b-2! border-b-transparent -mb-px data-active:border-b-primary! data-active:text-primary! data-active:bg-transparent!"
+                >
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </CardHeader>
+        ) : null}
         <CardContent className="px-0!">
           {selectedTab ? (
             <TabsContent value={selectedTab.value} className="outline-none">

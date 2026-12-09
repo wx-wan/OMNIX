@@ -131,6 +131,11 @@ export function CustomerFormFields({
             </div>
           </div>
           <Field id="company-website" label={t("Website")} placeholder="https://" value={form.website} onChange={(value) => setCompany("website", value)} />
+          <div className={inline ? "grid gap-5 sm:grid-cols-2" : "grid grid-cols-2 gap-5"}>
+            <Field id="company-payer-name" label={t("Payer")} value={form.payerName} onChange={(value) => setCompany("payerName", value)} />
+            <Field id="company-payer-bank" label={t("Payer bank")} value={form.payerBank} onChange={(value) => setCompany("payerBank", value)} />
+          </div>
+          <Field id="company-payer-account" label={t("Payer account")} value={form.payerAccount} onChange={(value) => setCompany("payerAccount", value)} />
         </div>
       </div>
 

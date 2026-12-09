@@ -118,9 +118,10 @@ export default function ExpenseDetailPage() {
           type="submit"
           form="expense-detail-form"
           className="h-7"
-          disabled={saving || !isExpenseFormValid(values)}
+          disabled={!isExpenseFormValid(values)}
+          loading={saving}
         >
-          {saving ? "…" : t("Save")}
+          {t("Save")}
         </ButtonSaveDemo>
       </div>
 
@@ -161,7 +162,6 @@ export default function ExpenseDetailPage() {
           <PropertyRow label={t("Payer account")}>{expense.payerAccount ?? "—"}</PropertyRow>
           <PropertyRow label={t("Fund account")}>{expense.fundAccount ?? "—"}</PropertyRow>
           <PropertyRow label={t("Received date")}>{date(expense.receivedAt)}</PropertyRow>
-          <PropertyRow label={t("Expected collection date")}>{date(expense.dueDate)}</PropertyRow>
           {expense.sourceTaskId ? (
             <PropertyRow label={t("Source task")}>
               <Link className="text-blue-500" to={`/issues/${expense.sourceTaskId}?kind=task`}>

@@ -51,6 +51,9 @@ export type Customer = {
   lastRecycledAt: string | null;
   ownerVersion: number;
   remark: string | null;
+  payerName: string | null;
+  payerBank: string | null;
+  payerAccount: string | null;
   logoUrl: string | null;
   aiGenerated: boolean;
   archived: boolean;

@@ -52,6 +52,9 @@ model Customer {
   lastRecycledAt          DateTime?                  @map("last_recycled_at")
   ownerVersion            Int                        @default(0) @map("owner_version")
   remark                  String? // 公司备注
+  payerName               String?                    @map("payer_name") // 来款方默认值
+  payerBank               String?                    @map("payer_bank") // 来款银行默认值
+  payerAccount            String?                    @map("payer_account") // 来款账户默认值
   logoUrl                 String?                    @map("logo_url")
   aiGenerated             Boolean                    @default(false) @map("ai_generated")
   archived                Boolean                    @default(false)
@@ -835,7 +838,7 @@ model DesignOrder {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  samples SampleOrder[]
+  samples       SampleOrder[]
   confirmations DesignConfirmation[] @relation("DesignOrderConfirmations")
 
   @@index([productId])
@@ -849,41 +852,41 @@ model DesignOrder {
 
 /// 设计确认：对上一个设计单的成果做确认，登记设计文件/设计稿、交稿与实际完成时间、业务确认结论与延期原因。
 model DesignConfirmation {
-  id                   String       @id @default(cuid())
-  number               String?      @unique
-  projectId            String?      @map("project_id")
-  projectProductId     String?      @map("project_product_id")
-  projectProduct       ProjectProduct? @relation("ProjectProductDesignConfirmations", fields: [projectProductId], references: [id], onDelete: SetNull)
-  sourceTaskId         String?      @map("source_task_id")
+  id                    String          @id @default(cuid())
+  number                String?         @unique
+  projectId             String?         @map("project_id")
+  projectProductId      String?         @map("project_product_id")
+  projectProduct        ProjectProduct? @relation("ProjectProductDesignConfirmations", fields: [projectProductId], references: [id], onDelete: SetNull)
+  sourceTaskId          String?         @map("source_task_id")
   /// 被确认的上一个设计单。
-  designOrderId        String?      @map("design_order_id")
-  designOrder          DesignOrder? @relation("DesignOrderConfirmations", fields: [designOrderId], references: [id], onDelete: SetNull)
+  designOrderId         String?         @map("design_order_id")
+  designOrder           DesignOrder?    @relation("DesignOrderConfirmations", fields: [designOrderId], references: [id], onDelete: SetNull)
   /// 确认时的设计单内容快照（编号/类型/交稿/交付物/设计产出）。
-  designOrderSnapshot  Json?        @map("design_order_snapshot")
+  designOrderSnapshot   Json?           @map("design_order_snapshot")
   /// 是否已核对上一个设计单的内容。
-  contentConfirmed     Boolean      @default(false) @map("content_confirmed")
+  contentConfirmed      Boolean         @default(false) @map("content_confirmed")
   /// 设计文件 [{name,url}]
-  designFiles          Json?        @map("design_files")
+  designFiles           Json?           @map("design_files")
   /// 设计稿 [{name,url}]
-  designDrafts         Json?        @map("design_drafts")
+  designDrafts          Json?           @map("design_drafts")
   /// 交稿日期：由设计稿上传记录（designDrafts[].uploadedAt）派生，取最近一次上传。
-  dueDate              DateTime?    @map("due_date")
+  dueDate               DateTime?       @map("due_date")
   /// 实际完成时间：取所属事项（Task）的 completedAt。
-  actualCompletedAt    DateTime?    @map("actual_completed_at")
+  actualCompletedAt     DateTime?       @map("actual_completed_at")
   /// 完成周期：实际完成时间 − 交稿日期（天，负数表示提前）。
-  cycleDays            Int?         @map("cycle_days")
-  businessConfirmResult String?      @map("business_confirm_result") // passed | revision | rejected
-  businessConfirmRemark String?      @map("business_confirm_remark")
-  businessConfirmedBy  String?      @map("business_confirmed_by")
-  businessConfirmedAt  DateTime?    @map("business_confirmed_at")
+  cycleDays             Int?            @map("cycle_days")
+  businessConfirmResult String?         @map("business_confirm_result") // passed | revision | rejected
+  businessConfirmRemark String?         @map("business_confirm_remark")
+  businessConfirmedBy   String?         @map("business_confirmed_by")
+  businessConfirmedAt   DateTime?       @map("business_confirmed_at")
   /// 完成状态：取所属事项（Task）的 status，由系统同步。
-  status               String       @default("pending")
-  delayReason          String?      @map("delay_reason")
-  remark               String?
-  createdBy            String?      @map("created_by")
-  deletedAt            DateTime?    @map("deleted_at")
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
+  status                String          @default("pending")
+  delayReason           String?         @map("delay_reason")
+  remark                String?
+  createdBy             String?         @map("created_by")
+  deletedAt             DateTime?       @map("deleted_at")
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
 
   @@index([projectId])
   @@index([sourceTaskId])
@@ -999,13 +1002,31 @@ model Quotation {
   priceIncludeTax Boolean   @default(false) @map("price_include_tax") // 价格是否含税：true=单价含税（倒算税额），false=单价不含税（税额另计）
   templateId      String?   @map("template_id") // 选用的版式模板（QuotationTemplate.id）；为空=使用默认模板
   documentJson    String?   @map("document_json") // 按单编辑后的「冻结副本」（TipTap 文档 JSON）；为空=实时按模板+报价单数据渲染
-  lines           QuotationLine[] @relation("QuotationLines")
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+
+  // —— 报价反馈闭环（2026-12-06 增量新增，旧字段一律保留） ——
+  ownerId           String?   @map("owner_id") // 负责人（User.id）
+  contactId         String?   @map("contact_id") // 客户联系人（CustomerContact.id）
+  sentAt            DateTime? @map("sent_at") // 报价发送时间
+  feedbackStatus    String    @default("unfed") @map("feedback_status") // unfed | fed | feedback ...
+  result            String    @default("pending") // pending | negotiating | requotation | won | partial_won | lost
+  currentRevisionId String?   @map("current_revision_id") // 当前版本快照 id（弱引用）
+  salesOrderId      String?   @map("sales_order_id") // 生成的销售订单 id（弱引用）
+  nextFollowUpAt    DateTime? @map("next_follow_up_at") // 下次跟进时间（前端/业务写入，5 天周期不在后端强制）
+  lastReminderAt    DateTime? @map("last_reminder_at") // 最近一次提醒任务创建时间
+
+  lines       QuotationLine[]     @relation("QuotationLines")
+  revisions   QuotationRevision[]
+  feedbacks   QuotationFeedback[]
+  followUps   QuotationFollowUp[]
+  salesOrders SalesOrder[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 
   @@index([customerId])
   @@index([projectId])
   @@index([templateId])
+  @@index([feedbackStatus])
+  @@index([nextFollowUpAt])
   @@map("quotations")
 }
 
@@ -1027,8 +1048,8 @@ model QuotationLine {
   weight           Decimal?  @db.Decimal(12, 4) // 克重 g
   process          Json? // 工艺输入（复用 QuotationProcessInput）
   unitQuantity     Int       @default(1) @map("unit_quantity") // 单装用量
-  unitCost         Decimal?  @db.Decimal(12, 4) @map("unit_cost") // 部件单位成本（核算结果）
-  unitPrice        Decimal?  @db.Decimal(12, 4) @map("unit_price") // 部件报价单价（核算结果）
+  unitCost         Decimal?  @map("unit_cost") @db.Decimal(12, 4) // 部件单位成本（核算结果）
+  unitPrice        Decimal?  @map("unit_price") @db.Decimal(12, 4) // 部件报价单价（核算结果）
   calc             Json? // 完整核算快照（calculateQuotation 结果）
   note             String?
   createdAt        DateTime  @default(now())
@@ -1037,6 +1058,174 @@ model QuotationLine {
   @@index([quotationId])
   @@index([projectProductId])
   @@map("quotation_lines")
+}
+
+// —— 报价反馈闭环（2026-12-06 增量新增）：版本快照 / 反馈 / 评估 / 跟进 / 销售订单 ——
+
+/// 报价版本快照：提交反馈触发重新报价时冻结当前报价内容；旧版本只读不可变。
+model QuotationRevision {
+  id                  String    @id @default(cuid())
+  quotationId         String    @map("quotation_id")
+  quotation           Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  versionNo           Int       @map("version_no")
+  parentRevisionId    String?   @map("parent_revision_id") // 上一版本 id（弱引用）
+  reason              String? // 变更原因
+  linesSnapshot       Json?     @map("lines_snapshot") // QuotationLine[] 快照
+  calculationSnapshot Json?     @map("calculation_snapshot") // linesJson 解析结果快照
+  documentJson        String?   @map("document_json") // 文档冻结副本快照
+  amount              Decimal?  @db.Decimal(12, 2)
+  createdById         String?   @map("created_by_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  @@unique([quotationId, versionNo])
+  @@index([quotationId])
+  @@map("quotation_revisions")
+}
+
+/// 报价反馈：每轮一条；draft=true 为草稿，提交后写回报价主表。
+model QuotationFeedback {
+  id               String                  @id @default(cuid())
+  quotationId      String                  @map("quotation_id")
+  quotation        Quotation               @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  revisionId       String?                 @map("revision_id") // 关联版本（弱引用）
+  sourceTaskId     String?                 @map("source_task_id") // 来源事项
+  round            Int // 第几轮反馈
+  status           String // 反馈状态（提交时写回 Quotation.feedbackStatus）
+  result           String // 反馈结果（提交时写回 Quotation.result）
+  draft            Boolean                 @default(true)
+  feedbackTime     DateTime?               @map("feedback_time")
+  submittedAt      DateTime?               @map("submitted_at")
+  competition      String? // 竞品信息
+  customerFeedback String?                 @map("customer_feedback")
+  nextFollowUpAt   DateTime?               @map("next_follow_up_at")
+  ownerId          String?                 @map("owner_id")
+  createdById      String?                 @map("created_by_id")
+  lines            QuotationFeedbackLine[]
+  evaluation       QuotationEvaluation?
+  followUps        QuotationFollowUp[]
+  createdAt        DateTime                @default(now()) @map("created_at")
+  updatedAt        DateTime                @updatedAt @map("updated_at")
+
+  @@index([quotationId, round])
+  @@index([sourceTaskId])
+  @@map("quotation_feedbacks")
+}
+
+/// 报价反馈明细：按报价行记录客户反馈及最终处理结果。
+model QuotationFeedbackLine {
+  id                      String            @id @default(cuid())
+  feedbackId              String            @map("feedback_id")
+  feedback                QuotationFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  quotationLineId         String?           @map("quotation_line_id") // 报价明细行 id（弱引用）
+  productName             String            @map("product_name")
+  priceFeedback           String?           @map("price_feedback") // ok | high | low | requote
+  productFeedback         String?           @map("product_feedback")
+  moqFeedback             String?           @map("moq_feedback")
+  deliveryFeedback        String?           @map("delivery_feedback")
+  packagingFeedback       String?           @map("packaging_feedback")
+  targetPrice             Decimal?          @map("target_price") @db.Decimal(12, 2)
+  targetQuantity          Int?              @map("target_quantity")
+  modificationRequirement String?           @map("modification_requirement")
+  finalResult             String?           @map("final_result") // won | partial_won | requotation | lost ...
+  finalQuantity           Int?              @map("final_quantity")
+  finalPrice              Decimal?          @map("final_price") @db.Decimal(12, 2)
+  lossReason              String?           @map("loss_reason")
+  competitor              String?
+  note                    String?
+  createdAt               DateTime          @default(now()) @map("created_at")
+
+  @@index([feedbackId])
+  @@index([quotationLineId])
+  @@map("quotation_feedback_lines")
+}
+
+/// 报价反馈评估：内部评估结论与特殊价格审批。
+model QuotationEvaluation {
+  id                String            @id @default(cuid())
+  feedbackId        String            @unique @map("feedback_id")
+  feedback          QuotationFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  needReprice       Boolean           @default(false) @map("need_reprice")
+  needEngineering   Boolean           @default(false) @map("need_engineering")
+  needResample      Boolean           @default(false) @map("need_resample")
+  adjustMaterial    Boolean           @default(false) @map("adjust_material")
+  adjustProcess     Boolean           @default(false) @map("adjust_process")
+  adjustPackage     Boolean           @default(false) @map("adjust_package")
+  specialPrice      Boolean           @default(false) @map("special_price")
+  preliminaryReason String?           @map("preliminary_reason")
+  businessAnalysis  String?           @map("business_analysis")
+  supervisorOpinion String?           @map("supervisor_opinion")
+  approvalStatus    String            @default("not_required") @map("approval_status")
+  approverId        String?           @map("approver_id")
+  approvedAt        DateTime?         @map("approved_at")
+  grossMargin       Decimal?          @map("gross_margin") @db.Decimal(12, 4)
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  @@map("quotation_evaluations")
+}
+
+/// 报价跟进记录：与自动化提醒任务（action=quotation-followup）配套。
+model QuotationFollowUp {
+  id          String             @id @default(cuid())
+  quotationId String             @map("quotation_id")
+  quotation   Quotation          @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  feedbackId  String?            @map("feedback_id") // 关联反馈（关联列，便于 followUps 读取）
+  feedback    QuotationFeedback? @relation(fields: [feedbackId], references: [id], onDelete: SetNull)
+  dueAt       DateTime?          @map("due_at")
+  ownerId     String?            @map("owner_id")
+  channel     String?
+  content     String?
+  status      String             @default("pending")
+  createdById String?            @map("created_by_id")
+  completedAt DateTime?          @map("completed_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+
+  @@index([quotationId])
+  @@index([feedbackId])
+  @@index([dueAt])
+  @@map("quotation_follow_ups")
+}
+
+/// 销售订单：从已提交报价反馈中赢单的明细生成，number 全局唯一。
+model SalesOrder {
+  id          String           @id @default(cuid())
+  number      String           @unique
+  quotationId String           @map("quotation_id")
+  quotation   Quotation        @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  revisionId  String?          @map("revision_id") // 版本快照 id（弱引用）
+  customerId  String?          @map("customer_id")
+  projectId   String?          @map("project_id")
+  status      String           @default("draft")
+  amount      Decimal?         @db.Decimal(12, 2)
+  orderDate   DateTime?        @map("order_date")
+  ownerId     String?          @map("owner_id")
+  createdById String?          @map("created_by_id")
+  lines       SalesOrderLine[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@index([quotationId])
+  @@index([customerId])
+  @@index([projectId])
+  @@map("sales_orders")
+}
+
+/// 销售订单明细：赢单报价行的最小快照。
+model SalesOrderLine {
+  id              String     @id @default(cuid())
+  salesOrderId    String     @map("sales_order_id")
+  salesOrder      SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  quotationLineId String?    @map("quotation_line_id") // 报价明细行 id（弱引用）
+  productName     String     @map("product_name")
+  quantity        Int
+  unitPrice       Decimal    @map("unit_price") @db.Decimal(12, 2)
+  amount          Decimal    @db.Decimal(12, 2)
+  position        Int        @default(0)
+  createdAt       DateTime   @default(now()) @map("created_at")
+
+  @@index([salesOrderId])
+  @@index([quotationLineId])
+  @@map("sales_order_lines")
 }
 
 // 报价单版式模板：可复用的版式 + 合并字段（{{customer.name}} / line.* 等），供多张报价单选择套用。
@@ -1126,34 +1315,34 @@ model Session {
 // projectId 存前端工作区的项目 id（工作区项目目前仍由前端快照承载，尚未入库，
 // 故此处仅做字符串关联、不建外键），任务本身走真实数据库 CRUD。
 model Task {
-  id          String    @id @default(cuid())
-  title       String
-  description String    @default("")
-  status      String    @default("todo") // todo | in_progress | review | done | closed
+  id           String    @id @default(cuid())
+  title        String
+  description  String    @default("")
+  status       String    @default("todo") // todo | in_progress | review | done | closed
   /// 事项表单逐控件进度（0–100）；完成态按 100% 计入项目进度。
-  progress    Int       @default(0)
-  priority    String    @default("medium") // low | medium | high | urgent
+  progress     Int       @default(0)
+  priority     String    @default("medium") // low | medium | high | urgent
   /// 事项类型：output 输出 | prompt 提示 | input 输入。
-  type        String    @default("output")
+  type         String    @default("output")
   /// 操作列记录：所选预设操作 id（contact / product-requirement / ...），仅记录不执行。
-  action      String?   @default("")
-  labelIds    String[]  @default([]) @map("label_ids")
-  assigneeId  String?   @map("assignee_id")
+  action       String?   @default("")
+  labelIds     String[]  @default([]) @map("label_ids")
+  assigneeId   String?   @map("assignee_id")
   /**
    * 首选项标记的默认事项：必做事项不允许删除。
    */
-  mandatory   Boolean   @default(false)
+  mandatory    Boolean   @default(false)
   /// 由首选项默认事项自动生成的任务：项目内不允许删除。
-  fromDefaults Boolean  @default(false) @map("from_defaults")
-  dueDate     DateTime? @map("due_date")
+  fromDefaults Boolean   @default(false) @map("from_defaults")
+  dueDate      DateTime? @map("due_date")
   /// 事项完成时间：状态首次进入 done/closed 时写入，退出完成态时清空。
-  completedAt DateTime? @map("completed_at")
-  sprintId    String?   @map("sprint_id")
-  estimate    Int? // 预估工时（小时）
-  projectId   String    @map("project_id")
-  parentId    String?   @map("parent_id")
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  completedAt  DateTime? @map("completed_at")
+  sprintId     String?   @map("sprint_id")
+  estimate     Int? // 预估工时（小时）
+  projectId    String    @map("project_id")
+  parentId     String?   @map("parent_id")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([projectId])
   @@index([status])
@@ -1165,32 +1354,32 @@ model Task {
 // dueDate 保留前端相对占位符（RELATIVE_DAYS_PLUS30）或 ISO 字符串，故用 String。
 /// 项目问题（Issue）：阶段详情中与任务并列的事项，落库到 issues 表。
 model Issue {
-  id          String   @id @default(cuid())
-  number      Int      @default(1)
-  title       String
-  description String   @default("")
-  status      String   @default("backlog") // backlog | todo | in_progress | done | closed
-  priority    String   @default("medium") // low | medium | high | urgent
-  severity    String   @default("minor") // trivial | minor | major | critical
+  id           String   @id @default(cuid())
+  number       Int      @default(1)
+  title        String
+  description  String   @default("")
+  status       String   @default("backlog") // backlog | todo | in_progress | done | closed
+  priority     String   @default("medium") // low | medium | high | urgent
+  severity     String   @default("minor") // trivial | minor | major | critical
   /// 事项类型：output 输出 | prompt 提示 | input 输入。
-  type        String   @default("output")
+  type         String   @default("output")
   /// 操作列记录：所选预设操作 id（contact / product-requirement / ...），仅记录不执行。
-  action      String?  @default("")
-  assigneeId  String?  @map("assignee_id")
+  action       String?  @default("")
+  assigneeId   String?  @map("assignee_id")
   /**
    * 创建人：由后端按创建时的登录会话写入，前端不可指定或改写。
    */
-  reporterId  String?  @map("reporter_id")
+  reporterId   String?  @map("reporter_id")
   /**
    * 首选项标记的默认事项：必做事项不允许删除。
    */
-  mandatory   Boolean  @default(false)
+  mandatory    Boolean  @default(false)
   /// 由首选项默认事项自动生成的问题：项目内不允许删除。
   fromDefaults Boolean  @default(false) @map("from_defaults")
-  sprintId    String?  @map("sprint_id") // 阶段 key（requirement/quotation/...）
-  projectId   String   @map("project_id")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  sprintId     String?  @map("sprint_id") // 阶段 key（requirement/quotation/...）
+  projectId    String   @map("project_id")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@index([projectId])
   @@index([sprintId])

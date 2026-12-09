@@ -11,8 +11,8 @@ export type RequirementAttachmentLine = {
   fileType: string;
   name: string;
   url: string;
-  version?: string;
-  remark?: string;
+  version?: string | null;
+  remark?: string | null;
 };
 
 export type ProductRequirementLine = {
@@ -58,6 +58,8 @@ export type ProductRequirementLine = {
   demandImages: string[];
   similarImage?: string;
   similarImages: string[];
+  packagingImage?: string;
+  packagingImages: string[];
   attachments: RequirementAttachmentLine[];
 };
 
@@ -100,6 +102,8 @@ export type TaskProductLine = {
   demandImages?: string[];
   similarImage?: string;
   similarImages?: string[];
+  packagingImage?: string;
+  packagingImages?: string[];
   certificationType?: string;
   certificationNote?: string;
   packagingMethod?: string;
@@ -147,6 +151,8 @@ export const emptyProductLine = (): ProductRequirementLine => ({
   demandImages: [],
   similarImage: "",
   similarImages: [],
+  packagingImage: "",
+  packagingImages: [],
   attachments: [],
 });
 
@@ -205,6 +211,8 @@ export function toProductLine(row: TaskProductLine): ProductRequirementLine {
     demandImages: images(row.demandImages, "demandImages", row.demandImage ?? snapStr("demandImage")),
     similarImage: row.similarImage ?? snapStr("similarImage"),
     similarImages: images(row.similarImages, "similarImages", row.similarImage ?? snapStr("similarImage")),
+    packagingImage: row.packagingImage ?? snapStr("packagingImage"),
+    packagingImages: images(row.packagingImages, "packagingImages", row.packagingImage ?? snapStr("packagingImage")),
     attachments: row.attachments ?? [],
   };
 }
@@ -267,6 +275,8 @@ export async function submitProductRequirementForm(
       accessoriesNote: line.accessoriesNote || undefined,
       similarImage: line.similarImages[0] || line.similarImage || undefined,
       similarImages: line.similarImages.length ? line.similarImages : undefined,
+      packagingImage: line.packagingImages[0] || line.packagingImage || undefined,
+      packagingImages: line.packagingImages.length ? line.packagingImages : undefined,
       demandImage: line.demandImages[0] || line.demandImage || undefined,
       demandImages: line.demandImages.length ? line.demandImages : undefined,
     },
@@ -334,6 +344,7 @@ export function projectProductToRequirementLine(
   const demandImage = pp.demandImage ?? snapStr("demandImage");
   const logoImage = str("logoImage") || snapStr("logoImage");
   const similarImage = str("similarImage") || snapStr("similarImage");
+  const packagingImage = str("packagingImage") || snapStr("packagingImage");
 
   return {
     id: pp.id,
@@ -375,6 +386,8 @@ export function projectProductToRequirementLine(
     demandImages: requirementImages(req.demandImages, demandImage ?? undefined),
     similarImage: similarImage ?? "",
     similarImages: requirementImages(req.similarImages, similarImage ?? undefined),
+    packagingImage: packagingImage ?? "",
+    packagingImages: requirementImages(req.packagingImages, packagingImage ?? undefined),
     attachments: (pp.attachments ?? []).map((file) => ({
       id: file.id,
       fileType: file.fileType,
@@ -437,15 +450,50 @@ export function projectProductUpdatePayload(
       accessoriesNote: strOrNull(line.accessoriesNote),
       similarImage: line.similarImages[0] || null,
       similarImages: line.similarImages,
+      packagingImage: line.packagingImages[0] || null,
+      packagingImages: line.packagingImages,
       demandImage: line.demandImages[0] || null,
       demandImages: line.demandImages,
       // 包装方式/要求走 spec 快照口径，塞进 processRequirements.specs 供 toTaskLine 兜底读取。
       specs: {
         packagingMethod: strOrNull(line.packagingMethod),
         packagingNote: strOrNull(line.packagingNote),
+        packagingImage: line.packagingImages[0] || null,
+        packagingImages: line.packagingImages,
       },
     },
   };
+}
+
+/** 项目产品附件按差异同步：已有 id 保留，缺失 id 删除，新文件落库。 */
+export async function syncProjectProductAttachments(
+  projectProductId: string,
+  existing: RequirementAttachmentLine[],
+  next: RequirementAttachmentLine[],
+): Promise<void> {
+  const nextIds = new Set(next.map((file) => file.id).filter((id): id is string => !!id));
+  const removed = existing.filter((file) => file.id && !nextIds.has(file.id));
+  const added = next.filter((file) => !file.id);
+  for (const file of removed) {
+    try {
+      await deleteFetcher(`/api/project-products/${projectProductId}/attachments/${file.id}`, {});
+    } catch {
+      // 删除失败不影响主流程
+    }
+  }
+  for (const file of added) {
+    try {
+      await postFetcher(`/api/project-products/${projectProductId}/attachments`, {
+        fileType: file.fileType || "other",
+        name: file.name,
+        url: file.url,
+        ...(file.version ? { version: file.version } : {}),
+        ...(file.remark ? { remark: file.remark } : {}),
+      });
+    } catch {
+      // 忽略
+    }
+  }
 }
 
 /** 侧弹单行保存：只更新当前项目产品，不触发任务表单的整表软删；附件按差异同步。 */
@@ -458,30 +506,6 @@ export async function saveProjectProductRequirement(
     projectProductUpdatePayload(line),
   )) as ProjectProductLinkRecord;
 
-  const existing = pp.attachments ?? [];
-  const next = line.attachments ?? [];
-  const nextIds = new Set(next.map((file) => file.id).filter((id): id is string => !!id));
-  const removed = existing.filter((file) => !nextIds.has(file.id));
-  const added = next.filter((file) => !file.id);
-  for (const file of removed) {
-    try {
-      await deleteFetcher(`/api/project-products/${pp.id}/attachments/${file.id}`, {});
-    } catch {
-      // 删除失败不影响主流程
-    }
-  }
-  for (const file of added) {
-    try {
-      await postFetcher(`/api/project-products/${pp.id}/attachments`, {
-        fileType: file.fileType || "other",
-        name: file.name,
-        url: file.url,
-        ...(file.version ? { version: file.version } : {}),
-        ...(file.remark ? { remark: file.remark } : {}),
-      });
-    } catch {
-      // 忽略
-    }
-  }
+  await syncProjectProductAttachments(pp.id, pp.attachments ?? [], line.attachments ?? []);
   return updated;
 }

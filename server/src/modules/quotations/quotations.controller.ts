@@ -11,14 +11,22 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { MemberGuard } from "../auth/member.guard";
+import { SalesOrdersService } from "../sales-orders/sales-orders.service";
 import { QuotationsService } from "./quotations.service";
 import { CreateQuotationDto } from "./dto/create-quotation.dto";
 import { UpdateQuotationDto } from "./dto/update-quotation.dto";
 import { ReplaceQuotationLinesDto } from "./dto/quotation-line.dto";
+import {
+  CreateQuotationFeedbackDto,
+  UpdateQuotationFeedbackDto,
+} from "./dto/quotation-feedback.dto";
 
 @Controller("quotations")
 export class QuotationsController {
-  constructor(private readonly svc: QuotationsService) {}
+  constructor(
+    private readonly svc: QuotationsService,
+    private readonly salesOrders: SalesOrdersService,
+  ) {}
 
   @Get()
   list() {
@@ -39,6 +47,40 @@ export class QuotationsController {
   @UseGuards(MemberGuard)
   replaceLines(@Param("id") id: string, @Body() dto: ReplaceQuotationLinesDto) {
     return this.svc.replaceLines(id, dto.lines);
+  }
+
+  @Get(":id/feedbacks")
+  listFeedbacks(@Param("id") id: string) {
+    return this.svc.listFeedbacks(id);
+  }
+
+  @Post(":id/feedbacks")
+  @HttpCode(201)
+  @UseGuards(MemberGuard)
+  createFeedback(@Param("id") id: string, @Body() dto: CreateQuotationFeedbackDto) {
+    return this.svc.createFeedback(id, dto);
+  }
+
+  @Patch(":id/feedbacks/:feedbackId")
+  @UseGuards(MemberGuard)
+  updateFeedback(
+    @Param("id") id: string,
+    @Param("feedbackId") feedbackId: string,
+    @Body() dto: UpdateQuotationFeedbackDto,
+  ) {
+    return this.svc.updateFeedback(id, feedbackId, dto);
+  }
+
+  @Get(":id/revisions")
+  listRevisions(@Param("id") id: string) {
+    return this.svc.listRevisions(id);
+  }
+
+  @Post(":id/orders")
+  @HttpCode(201)
+  @UseGuards(MemberGuard)
+  createOrder(@Param("id") id: string) {
+    return this.salesOrders.createFromQuotation(id);
   }
 
   @Post()

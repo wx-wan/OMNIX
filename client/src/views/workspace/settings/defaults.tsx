@@ -101,8 +101,8 @@ export default function SettingsDefaults() {
                     >
                       <Plus className="size-4" /> {t("Add stage")}
                     </Button>
-                    <ButtonSaveDemo onClick={save} disabled={saving}>
-                      {saving ? "…" : t("Save")}
+                    <ButtonSaveDemo onClick={save} loading={saving}>
+                      {t("Save")}
                     </ButtonSaveDemo>
                   </div>
                 </>

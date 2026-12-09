@@ -65,6 +65,8 @@ interface FileUploadProps {
   hintKey?: string;
   shellClassName?: string;
   emptyStateClassName?: string;
+  /** 只读回填：允许点击文件预览，但禁止上传、拖拽、粘贴与删除。 */
+  readOnly?: boolean;
 }
 
 const uploadFile = async (file: File): Promise<UploadedFileResult | null> => {
@@ -93,6 +95,7 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
   titleKey = 'Upload file',
   hintKey = 'Drag or drop files here or click to upload',
   emptyStateClassName,
+  readOnly = false,
 }) => {
   const { t, i18n } = useTranslation();
   const [files, setFiles] = useState<File[]>([]);
@@ -117,6 +120,7 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
   };
 
   const handleClick = () => {
+    if (readOnly) return;
     fileInputRef.current?.click();
   };
 
@@ -135,6 +139,7 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
   const { handlers: pasteHandlers } = useDropzonePaste({
     onPaste: (files) => void handleFileChange(files),
   });
+  const rootProps = readOnly ? {} : { ...getRootProps(), ...pasteHandlers };
 
   const formatFileSize = (size?: number) => {
     if (size === undefined) return '';
@@ -168,13 +173,14 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
   ];
 
   return (
-    <div className={cn('w-full', className)} {...getRootProps()} {...pasteHandlers}>
+    <div className={cn('w-full', className)} {...rootProps}>
       <motion.div
-        onClick={handleClick}
+        onClick={readOnly ? undefined : handleClick}
         whileHover="animate"
         className={cn(
-          'group/file block w-full relative overflow-hidden rounded-lg cursor-pointer',
-          compact ? 'p-3' : 'p-6',
+          'group/file relative z-0 block w-full overflow-hidden rounded-lg',
+          readOnly ? 'cursor-default' : 'cursor-pointer',
+          readOnly ? 'p-0' : compact ? 'p-3' : 'p-6',
         )}
       >
         <input
@@ -187,26 +193,36 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
             void handleFileChange(Array.from(event.target.files || []));
             event.currentTarget.value = '';
           }}
+          disabled={readOnly}
           className="hidden"
         />
         <div className="flex flex-col items-center justify-center">
-          <p
+          {readOnly ? null : (
+            <>
+              <p
+                className={cn(
+                  'relative z-20 font-medium text-foreground',
+                  compact ? 'text-sm' : 'text-xl font-bold',
+                )}
+              >
+                {t(titleKey)}
+              </p>
+              <p
+                className={cn(
+                  'relative z-20 font-normal text-muted-foreground text-center',
+                  compact ? 'text-xs mt-1 leading-4' : 'text-base mt-2',
+                )}
+              >
+                {t(hintKey)}
+              </p>
+            </>
+          )}
+          <div
             className={cn(
-              'relative z-20 font-medium text-foreground',
-              compact ? 'text-sm' : 'text-xl font-bold',
+              'relative w-full max-w-xl mx-auto',
+              readOnly ? 'mt-0' : compact ? 'mt-3' : 'mt-10',
             )}
           >
-            {t(titleKey)}
-          </p>
-          <p
-            className={cn(
-              'relative z-20 font-normal text-muted-foreground text-center',
-              compact ? 'text-xs mt-1 leading-4' : 'text-base mt-2',
-            )}
-          >
-            {t(hintKey)}
-          </p>
-          <div className={cn('relative w-full max-w-xl mx-auto', compact ? 'mt-3' : 'mt-10')}>
             {displayFiles.length > 0 ? (
               displayFiles.map((file, idx) => (
                 <FileItem
@@ -220,7 +236,7 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
                   formatFileSize={formatFileSize}
                   formatDate={formatDate}
                   onRemove={
-                    file.uploaded && idx < value.length && onRemove
+                    !readOnly && file.uploaded && idx < value.length && onRemove
                       ? () => onRemove(idx)
                       : undefined
                   }
@@ -231,6 +247,8 @@ export const FileUploadStruc: React.FC<FileUploadProps> = ({
                   }
                 />
               ))
+            ) : readOnly ? (
+              <p className="py-2 text-center text-xs text-muted-foreground">{t('No files')}</p>
             ) : (
               <EmptyState
                 isDragActive={isDragActive}
@@ -329,7 +347,7 @@ const FileItem: React.FC<FileItemProps> = ({
         openFile();
       }}
       className={cn(
-        'relative z-40 mt-2 flex w-full items-center gap-2.5 rounded-lg border border-dashed border-border bg-card p-2 transition-colors',
+        'relative z-40 mt-1 flex w-full items-center gap-2.5 rounded-lg border border-dashed border-border bg-card px-2 py-1 transition-colors',
         canOpen ? 'cursor-pointer hover:border-foreground/40' : 'cursor-default',
       )}
     >
@@ -344,8 +362,8 @@ const FileItem: React.FC<FileItemProps> = ({
           <FileText className="size-5" />
         </span>
       )}
-      <div className="min-w-0 flex-1 pr-6">
-        <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
+      <div className={cn('min-w-0 flex-1', onRemove ? 'pr-6' : 'pr-0')}>
+        <p className="truncate text-sm font-medium text-foreground mb-0!">{file.name}</p>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
           <Upload className="size-3 shrink-0" />
           <span className="truncate">{meta}</span>
@@ -424,9 +442,12 @@ const FileUploadMotion: React.FC<FileUploadProps> = (props) => (
   <div
     className={cn(
       'w-full border border-dashed border-muted bg-background rounded-xl',
-      props.compact
-        ? 'flex items-center justify-center p-2'
-        : 'max-w-4xl mx-auto min-h-96 flex items-center justify-center p-10',
+      props.readOnly && 'border-none',
+      props.readOnly
+        ? 'flex items-center justify-center p-0'
+        : props.compact
+          ? 'flex items-center justify-center p-2'
+          : 'max-w-4xl mx-auto min-h-96 flex items-center justify-center p-10',
       props.shellClassName,
     )}
   >

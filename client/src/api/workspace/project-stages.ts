@@ -44,6 +44,20 @@ export const STAGES = [
 export type StageKey = (typeof STAGES)[number]["key"];
 export const STAGE_KEYS: StageKey[] = STAGES.map((stage) => stage.key);
 
+/** 项目详情七个 Tab 的 URL 白名单；事项面包屑返回与详情深链共用同一份口径。 */
+export const PROJECT_TAB_KEYS = [
+  "Overview",
+  "Sprints",
+  "Tasks",
+  "Issues",
+  "Members",
+  "Files",
+  "Activity",
+] as const;
+export type ProjectTabKey = (typeof PROJECT_TAB_KEYS)[number];
+export const projectTabFromParam = (value: string | null): ProjectTabKey | null =>
+  PROJECT_TAB_KEYS.find((key) => key === value) ?? null;
+
 export const stageLabel = (key: StageKey, zh: boolean) => {
   const stage = STAGES.find((item) => item.key === key) ?? STAGES[0];
   return zh ? stage.zh : stage.en;
@@ -583,11 +597,11 @@ export const SEED_TASKS: SeedTask[] = [
     title: "报价反馈",
     description: "跟进客户对报价的反馈并记录调整意见。",
     assigneeRole: "lead",
+    type: "output",
+    action: "quotation-feedback",
   },
   // ── 样品阶段 · 业务 ──
   { stage: "sample", title: "收取样品费用", description: "确认并收取客户样品费用，建立样品费单据。", assigneeRole: "business", type: "input", action: "expense" },
-  { stage: "sample", title: "提交样品登记", description: "基于项目产品登记内部或外购打样需求。", assigneeRole: "business", type: "input", action: "sample-request" },
-  { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "business" },
   // ── 样品阶段 · 设计：先确认/拆分设计单，再按设计单完成画图、稿件与模种跟进 ──
   { stage: "sample", title: "下发设计单", description: "基于项目产品下达设计任务单。", assigneeRole: "business", type: "input", action: "design-order" },
   { stage: "sample", title: "设计确认", description: "确认并按需拆分设计单，不重复录入产品需求。", assigneeRole: "design", type: "input", action: "design-confirm" },
@@ -601,6 +615,7 @@ export const SEED_TASKS: SeedTask[] = [
   { stage: "sample", title: "下发工程单", description: "向工程团队下达打样任务。", assigneeRole: "engineering" },
   { stage: "sample", title: "安排打样", description: "基于样品登记安排工程打样并跟进进度。", assigneeRole: "engineering", type: "input", action: "sample-order" },
   { stage: "sample", title: "寄样", description: "登记样品寄送信息并跟踪物流。", assigneeRole: "engineering", type: "input", action: "sample-shipping" },
+  { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "business" },
   { stage: "sample", title: "创建成品档案", description: "将项目产品沉淀为全局成品主档。", assigneeRole: "engineering", type: "input", action: "product-archive" },
   { stage: "sample", title: "创建成品装配清单", description: "基于成品主档编制装配清单。", assigneeRole: "engineering", type: "input", action: "product-bom" },
   // ── 样品阶段 · 采购 ──

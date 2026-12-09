@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Ellipsis,
   History,
+  Loader2,
   Lock,
   Pencil,
   Plus,
@@ -500,7 +501,8 @@ export default function SettingsMembers() {
                 {t("Cancel")}
               </Button>
               <Button type="submit" disabled={inviteSaving || !inviteForm.name.trim() || !inviteForm.email.trim()}>
-                {inviteSaving ? "…" : t("Create member")}
+                {inviteSaving ? <Loader2 className="size-4 animate-spin" /> : null}
+                {t("Create member")}
               </Button>
             </DialogFooter>
           </form>

@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import useSWR from "swr";
-import { Check, Plus, Trash2 } from "lucide-react";
+import { Check, MessageSquare, Plus, Trash2, X } from "lucide-react";
 
 import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import Loading from "@/components/shadcn-dashboard/spinner/loading";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
-import FileUploadMotion from "@/components/shadcn-dashboard/file-upload/file-upload-01";
 import { Button } from "@/components/ui/button";
 import { FormWithTabs } from "@/components/ui/form-with-tabs";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputWithAffixes } from "@/components/ui/input-group";
 import {
   Select,
   SelectContent,
@@ -24,16 +25,29 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LargeDialog } from "@/components/shadcn-dashboard/dialog/large-dialog";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { getFetcher, putFetcher } from "@/api/global-fetcher";
+import { useExpenses } from "@/api/expenses/use-expenses";
 import {
   createProjectProduct,
   promoteProjectProduct,
   revalidateProductMaster,
-  updateProjectProduct,
   useProductMasters,
   useProjectProducts,
   type ProjectProductLinkRecord,
 } from "@/api/products/product-master";
+import {
+  emptyProductLine,
+  projectProductToRequirementLine,
+  saveProjectProductRequirement,
+  syncProjectProductAttachments,
+  type ProductRequirementLine,
+} from "@/api/products/product-task-form";
 import {
   createDesignConfirmation,
   createDesignOrder,
@@ -60,10 +74,10 @@ import {
   draftToRequirements,
   requirementDraftOf,
   RequirementDraftFields,
-  RequirementEditor,
   type RequirementDraft,
   type UploadItem,
 } from "./requirement-form";
+import { ReadOnlyField, RequirementLineCard, AnnotationReadsProvider } from "./product-requirement-form";
 
 type ProgressHandler = (progress: ItemFormProgress) => void;
 
@@ -141,6 +155,7 @@ function ProjectProductTabs({
   taskId,
   onCreated,
   allowCreate = true,
+  actions,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -149,6 +164,7 @@ function ProjectProductTabs({
   taskId?: string;
   onCreated?: (id: string) => void;
   allowCreate?: boolean;
+  actions?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [createOpen, setCreateOpen] = useState(false);
@@ -157,6 +173,7 @@ function ProjectProductTabs({
   const [draft, setDraft] = useState<RequirementDraft>(() => requirementDraftOf());
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
+  const activeValue = value || options[0]?.id || "";
   const patchDraft = (patch: Partial<RequirementDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
 
@@ -177,6 +194,9 @@ function ProjectProductTabs({
         ...(taskId ? { sourceTaskId: taskId } : {}),
         ...(Object.keys(requirements).length ? { processRequirements: requirements } : {}),
       })) as { id?: string };
+      if (created?.id) {
+        await syncProjectProductAttachments(created.id, [], draft.attachments);
+      }
       await revalidateProductMaster();
       setCreateOpen(false);
       setName("");
@@ -194,7 +214,7 @@ function ProjectProductTabs({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Tabs value={value || undefined} onValueChange={(next) => onChange(typeof next === "string" && next ? next : "")}>
+      <Tabs value={activeValue || undefined} onValueChange={(next) => onChange(typeof next === "string" && next ? next : "")}>
         <TabsList className="h-auto max-w-full flex-wrap">
           {options.map((item) => (
             <TabsTrigger key={item.id} value={item.id} className="max-w-44">
@@ -224,8 +244,8 @@ function ProjectProductTabs({
                 <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
                   {t("Cancel")}
                 </Button>
-                <ButtonSaveDemo onClick={() => void create()} disabled={!name.trim() || creating}>
-                  {creating ? "…" : t("Save")}
+                <ButtonSaveDemo onClick={() => void create()} disabled={!name.trim()} loading={creating}>
+                  {t("Save")}
                 </ButtonSaveDemo>
               </>
             }
@@ -247,6 +267,7 @@ function ProjectProductTabs({
           </LargeDialog>
         </>
       ) : null}
+      {actions}
     </div>
   );
 }
@@ -263,8 +284,8 @@ function SaveRow({
   const { t } = useTranslation();
   return (
     <div className="flex justify-end">
-      <ButtonSaveDemo type="submit" disabled={disabled || submitting}>
-        {submitting ? "…" : label ?? t("Save")}
+      <ButtonSaveDemo type="submit" disabled={disabled} loading={submitting}>
+        {label ?? t("Save")}
       </ButtonSaveDemo>
     </div>
   );
@@ -455,6 +476,16 @@ export function DesignOrderItemForm({
     sourceTaskId: createOnly ? "__create_only__" : taskId,
   });
   const linked = createOnly ? null : orders?.[0];
+  const { expenses } = useExpenses();
+  const feeProjectId = linked?.projectId ?? projectId;
+  const sampleFeeExpense =
+    expenses.find((expense) => expense.id === linked?.sampleFeeExpenseId) ??
+    expenses
+      .filter((expense) => expense.type === "sample_fee" && expense.projectId === feeProjectId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const sampleFeeStatus = sampleFeeExpense?.status ?? "none";
+  const sampleFeeLabel =
+    sampleFeeStatus === "paid" ? t("Paid") : sampleFeeStatus === "pending" ? t("Pending") : t("No expense");
   const [values, setValues] = useState({
     projectProductId: "",
     productName: "",
@@ -476,23 +507,19 @@ export function DesignOrderItemForm({
       values.developmentTarget,
       values.dueDate,
       values.sampleQuantity,
-      values.threeViews.length,
-      values.packagingImage.length,
-      values.engravingImage.length,
-      values.otherAttachments.length,
-      values.remark,
     ],
     onProgressChange,
   );
   const selectedProduct = products?.find((item) => item.id === values.projectProductId);
-  const [reqDrafts, setReqDrafts] = useState<Record<string, RequirementDraft>>({});
-  const draft = values.projectProductId ? reqDrafts[values.projectProductId] : undefined;
+  const [reqLines, setReqLines] = useState<Record<string, ProductRequirementLine>>({});
+  const requirementLine = values.projectProductId ? reqLines[values.projectProductId] : undefined;
+  const [openRequirementGroups, setOpenRequirementGroups] = useState<string[]>(["requirement"]);
 
   useEffect(() => {
     if (linked) {
       const details = linked.details ?? {};
       setValues({
-        projectProductId: linked.projectProductId ?? "",
+        projectProductId: linked.projectProductId || defaultProjectProductId || products?.[0]?.id || "",
         productName: linked.productName ?? "",
         developmentTarget: linked.developmentTarget ?? "",
         dueDate: toDateInputValue(linked.dueDate),
@@ -513,21 +540,22 @@ export function DesignOrderItemForm({
 
   useEffect(() => {
     if (selectedProduct) {
-      setReqDrafts((current) =>
+      setReqLines((current) =>
         current[selectedProduct.id]
           ? current
-          : { ...current, [selectedProduct.id]: requirementDraftOf(selectedProduct) },
+          : { ...current, [selectedProduct.id]: projectProductToRequirementLine(selectedProduct) },
       );
     }
   }, [selectedProduct]);
 
   const set = (patch: Partial<typeof values>) => setValues((current) => ({ ...current, ...patch }));
-  const patchDraft = (patch: Partial<RequirementDraft>) => {
+  const patchRequirementLine = (patch: Partial<ProductRequirementLine>) => {
     if (!values.projectProductId) return;
-    setReqDrafts((current) => ({
+    setReqLines((current) => ({
       ...current,
       [values.projectProductId]: {
-        ...(current[values.projectProductId] ?? requirementDraftOf(selectedProduct)),
+        ...(current[values.projectProductId] ??
+          (selectedProduct ? projectProductToRequirementLine(selectedProduct) : emptyProductLine())),
         ...patch,
       },
     }));
@@ -548,39 +576,8 @@ export function DesignOrderItemForm({
     setSubmitting(true);
     try {
       const complete = progress.filled === progress.total;
-      if (selectedProduct && draft) {
-        const existing = (selectedProduct.processRequirements ?? {}) as Record<string, unknown>;
-        const existingSize = (
-          existing.size && typeof existing.size === "object" ? existing.size : {}
-        ) as Record<string, unknown>;
-        const existingPackagingSize = (
-          existing.packagingSize && typeof existing.packagingSize === "object" ? existing.packagingSize : {}
-        ) as Record<string, unknown>;
-        const currentName = selectedProduct.customerProductName || selectedProduct.product?.name || "";
-        const productPayload: Record<string, unknown> = {
-          processRequirements: {
-            ...existing,
-            material: draft.material,
-            colorNo: draft.colorNo,
-            hardness: draft.hardness,
-            weight: draft.weight,
-            functionalRequirement: draft.functionalRequirement,
-            acceptanceCriteria: draft.acceptanceCriteria,
-            packagingNote: draft.packagingNote,
-            size: { ...existingSize, length: draft.length, width: draft.width, height: draft.height },
-            packagingSize: {
-              ...existingPackagingSize,
-              length: draft.packagingLength,
-              width: draft.packagingWidth,
-              height: draft.packagingHeight,
-            },
-            demandImages: draft.demandImages,
-            logoImages: draft.logoImages,
-          },
-        };
-        const nextName = draft.customerProductName.trim();
-        if (nextName && nextName !== currentName) productPayload.customerProductName = nextName;
-        await updateProjectProduct(selectedProduct.id, productPayload);
+      if (selectedProduct && requirementLine) {
+        await saveProjectProductRequirement(selectedProduct, requirementLine);
       }
       const input = {
         projectId: projectId ?? null,
@@ -621,36 +618,8 @@ export function DesignOrderItemForm({
 
   if (isLoading || productsLoading) return <Loading className="min-h-40" />;
 
-  const uploadField = (
-    label: string,
-    key: "threeViews" | "packagingImage" | "engravingImage" | "otherAttachments",
-    titleKey: string,
-  ) => (
-    <Field>
-      <FieldLabel>{label}</FieldLabel>
-      <FileUploadMotion
-        compact
-        accept="image/*,application/pdf"
-        multiple
-        titleKey={titleKey}
-        value={values[key].map((file) => ({ url: file.url, filename: file.name ?? file.url }))}
-        onUploaded={(files) =>
-          set({
-            [key]: [
-              ...values[key],
-              ...files.map((file) => ({
-                url: file.url,
-                name: file.filename ?? file.name ?? file.url,
-              })),
-            ],
-          } as Partial<typeof values>)
-        }
-        onRemove={(index) => set({ [key]: values[key].filter((_, i) => i !== index) } as Partial<typeof values>)}
-      />
-    </Field>
-  );
-
   return (
+    <AnnotationReadsProvider taskId={taskId}>
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       {createOnly ? (
         <Field>
@@ -671,7 +640,6 @@ export function DesignOrderItemForm({
         allowCreate={!createOnly}
         onCreated={(id) => set({ projectProductId: id })}
       />
-      <RequirementEditor product={selectedProduct} draft={draft} onChange={patchDraft} />
       <FieldGroup>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
@@ -702,7 +670,7 @@ export function DesignOrderItemForm({
               min={1}
               value={values.sampleQuantity}
               onChange={(event) => set({ sampleQuantity: event.target.value })}
-              placeholder={t("Quantity placeholder")}
+              placeholder={t("Sample quantity placeholder")}
             />
           </Field>
           <Field>
@@ -715,151 +683,171 @@ export function DesignOrderItemForm({
           </Field>
           <Field>
             <FieldLabel>{t("Sample fee status")}</FieldLabel>
-            <Input
+            <InputWithAffixes
               readOnly
-              value={
-                linked?.sampleFeeStatus === "paid"
-                  ? t("Paid")
-                  : linked?.sampleFeeStatus === "pending"
-                    ? t("Pending")
-                    : t("No expense")
-              }
+              tabIndex={-1}
+              value={sampleFeeLabel}
               placeholder={t("No expense")}
+              suffix={
+                sampleFeeExpense ? (
+                  <Link
+                    to={`/apps/expenses/${sampleFeeExpense.id}`}
+                    className="min-w-0 truncate text-blue-500 hover:underline"
+                  >
+                    {sampleFeeExpense.number}
+                  </Link>
+                ) : undefined
+              }
             />
           </Field>
         </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {uploadField(t("Three views + coloring"), "threeViews", "Upload three views")}
-          {uploadField(t("Packaging image"), "packagingImage", "Upload packaging image")}
-          {uploadField(t("Engraving image"), "engravingImage", "Upload engraving image")}
-          {uploadField(t("Other attachments"), "otherAttachments", "Upload file")}
-        </div>
-
-        <Field>
-          <FieldLabel htmlFor="design-remark">{t("Remark")}</FieldLabel>
-          <Textarea
-            id="design-remark"
-            rows={3}
-            value={values.remark}
-            onChange={(event) => set({ remark: event.target.value })}
-          />
-        </Field>
       </FieldGroup>
+      {selectedProduct && requirementLine ? (
+        <Accordion
+          multiple
+          value={openRequirementGroups}
+          onValueChange={(value) => setOpenRequirementGroups(value as string[])}
+          className="w-full"
+        >
+          <AccordionItem value="requirement" className="overflow-hidden rounded-xl border bg-card">
+            <AccordionTrigger className="px-5 py-3 text-sm hover:no-underline!">
+              {t("Product requirement")}
+            </AccordionTrigger>
+            <AccordionContent className="p-0">
+              <RequirementLineCard
+                line={requirementLine}
+                index={0}
+                products={[]}
+                onChange={patchRequirementLine}
+                removable={false}
+                hideHeader
+                bare
+              />
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      ) : null}
       <SaveRow disabled={!valid} submitting={submitting} />
     </form>
+    </AnnotationReadsProvider>
   );
 }
 
 /**
  * 业务的设计单（只读）：完整展示设计单字段与设计产出，作为设计确认的核对依据。
  */
-function DesignOrderSummary({
+function DesignOrderFormView({
   order,
   product,
+  sampleFeeLabel,
+  sampleFeeLink,
+  revisionNote,
+  onRevisionNoteChange,
 }: {
   order: DesignOrderRecord;
   product?: ProjectProductLinkRecord | null;
+  sampleFeeLabel: string;
+  sampleFeeLink?: { href: string; label: string } | null;
+  revisionNote: string;
+  onRevisionNoteChange: (value: string) => void;
 }) {
   const { t } = useTranslation();
   const details = (order.details ?? {}) as Record<string, unknown>;
-  const requirement = requirementDraftOf(product);
-  const sizeOf = (length: string, width: string, height: string) =>
-    [length, width, height].filter(Boolean).join(" × ");
-  const size = sizeOf(requirement.length, requirement.width, requirement.height);
-  const packagingSize = sizeOf(
-    requirement.packagingLength,
-    requirement.packagingWidth,
-    requirement.packagingHeight,
-  );
   const sampleQuantity = details.sampleQuantity == null ? "" : String(details.sampleQuantity);
-  const remark =
-    typeof details.remark === "string"
-      ? details.remark
-      : typeof order.deliverables === "string"
-        ? order.deliverables
-        : "";
-
-  const rows = [
-    { label: t("Design type"), value: t(labelOf(DESIGN_DEVELOPMENT_TARGETS, order.developmentTarget ?? "") ?? "") },
-    { label: t("Sample quantity"), value: sampleQuantity },
-    { label: t("Required completion"), value: toDateInputValue(order.dueDate) },
-    { label: t("Product name"), value: order.productName || requirement.customerProductName },
-    { label: t("Material"), value: requirement.material },
-    { label: t("Color number"), value: requirement.colorNo },
-    { label: t("Hardness requirement"), value: requirement.hardness },
-    { label: t("Weight"), value: requirement.weight },
-    { label: t("Size"), value: size },
-    { label: t("Functional requirement"), value: requirement.functionalRequirement },
-    { label: t("Acceptance criteria"), value: requirement.acceptanceCriteria },
-    { label: t("Packaging note"), value: requirement.packagingNote },
-    { label: t("Packaging size"), value: packagingSize },
-    { label: t("Remark"), value: remark },
-  ].filter((row) => row.value.trim());
-
-  const attachmentGroups = [
-    {
-      label: t("Demand image"),
-      items: requirement.demandImages.map((url) => ({ name: url.split("/").pop() || url, url })),
-    },
-    {
-      label: t("Logo image"),
-      items: requirement.logoImages.map((url) => ({ name: url.split("/").pop() || url, url })),
-    },
-    { label: t("Three views + coloring"), items: asUploadItems(details.threeViews) },
-    { label: t("Packaging image"), items: asUploadItems(details.packagingImage) },
-    { label: t("Engraving image"), items: asUploadItems(details.engravingImage) },
-    { label: t("Other attachments"), items: asUploadItems(details.otherAttachments) },
-  ].filter((group) => group.items.length);
+  const requirementLine = product ? projectProductToRequirementLine(product) : null;
 
   return (
-    <div className="rounded-xl border border-border bg-muted/40 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium">{t("Business design order")}</p>
-        {order.number ? (
-          <span className="text-sm font-medium text-blue-500">{order.number}</span>
-        ) : null}
-      </div>
-      <div className="mt-3 divide-y divide-border text-sm">
-        {rows.map((row) => (
-          <div key={row.label} className="flex items-start justify-between gap-3 py-2">
-            <span className="shrink-0 text-muted-foreground">{row.label}</span>
-            <span className="max-w-64 text-right font-medium break-words">{row.value}</span>
-          </div>
-        ))}
-        {attachmentGroups.map((group) => (
-          <div key={group.label} className="flex items-start justify-between gap-3 py-2">
-            <span className="shrink-0 text-muted-foreground">{group.label}</span>
-            <span className="flex max-w-64 flex-wrap justify-end gap-x-3 gap-y-1 text-right font-medium">
-              {group.items.map((file) => (
-                <a
-                  key={file.url}
-                  href={file.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="max-w-40 truncate text-blue-500 hover:underline"
-                >
-                  {file.name}
-                </a>
-              ))}
-            </span>
-          </div>
-        ))}
-        {!rows.length && !attachmentGroups.length ? (
-          <p className="py-2 text-sm text-muted-foreground">{t("No content")}</p>
-        ) : null}
-      </div>
+    <div className="space-y-4">
+      <FieldGroup>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <ReadOnlyField
+            label={t("Design type")}
+            annotationLabel={t("Design type")}
+            value={
+              order.developmentTarget
+                ? t(labelOf(DESIGN_DEVELOPMENT_TARGETS, order.developmentTarget) ?? "Not set")
+                : t("Not set")
+            }
+            revisionNote={revisionNote}
+            onRevisionNoteChange={onRevisionNoteChange}
+          />
+          <ReadOnlyField
+            label={t("Sample quantity")}
+            annotationLabel={t("Sample quantity")}
+            value={sampleQuantity || t("Not set")}
+            revisionNote={revisionNote}
+            onRevisionNoteChange={onRevisionNoteChange}
+          />
+          <ReadOnlyField
+            label={t("Required completion")}
+            annotationLabel={t("Required completion")}
+            value={
+              <span className="tabular-nums">
+                {toDateInputValue(order.dueDate) || t("Not set")}
+              </span>
+            }
+            revisionNote={revisionNote}
+            onRevisionNoteChange={onRevisionNoteChange}
+          />
+          <ReadOnlyField
+            label={t("Sample fee status")}
+            annotationLabel={t("Sample fee status")}
+            value={
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 truncate">{sampleFeeLabel || t("Not set")}</span>
+                {sampleFeeLink ? (
+                  <Link
+                    to={sampleFeeLink.href}
+                    className="min-w-0 shrink-0 truncate text-blue-500 hover:underline"
+                  >
+                    {sampleFeeLink.label}
+                  </Link>
+                ) : null}
+              </span>
+            }
+            revisionNote={revisionNote}
+            onRevisionNoteChange={onRevisionNoteChange}
+          />
+        </div>
+      </FieldGroup>
+      {requirementLine ? (
+        <div aria-readonly="true">
+          <Accordion multiple defaultValue={["requirement"]} className="w-full">
+            <AccordionItem value="requirement" className="overflow-hidden rounded-xl border bg-card">
+              <AccordionTrigger className="px-5 py-3 text-sm hover:no-underline!">
+                {t("Product requirement")}
+              </AccordionTrigger>
+              <AccordionContent className="p-0">
+                <RequirementLineCard
+                  line={requirementLine}
+                  index={0}
+                  products={[]}
+                  onChange={() => {}}
+                  removable={false}
+                  hideHeader
+                  bare
+                  readOnly
+                  revisionNote={revisionNote}
+                  onRevisionNoteChange={onRevisionNoteChange}
+                />
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 type DesignConfirmValues = {
   projectProductId: string;
+  revisionNote: string;
   savedAt: string | null;
 };
 
 const emptyDesignConfirmValues = (projectProductId: string): DesignConfirmValues => ({
   projectProductId,
+  revisionNote: "",
   savedAt: null,
 });
 
@@ -882,6 +870,7 @@ export function DesignConfirmItemForm({
     projectId,
     sourceTaskId: taskId,
   });
+  const { expenses } = useExpenses();
   const [projectProductId, setProjectProductId] = useState("");
   const [activeOrderId, setActiveOrderId] = useState("");
   const [valuesByOrder, setValuesByOrder] = useState<Record<string, DesignConfirmValues>>({});
@@ -923,6 +912,7 @@ export function DesignConfirmItemForm({
           ? {
               projectProductId:
                 linked.projectProductId ?? order.projectProductId ?? projectProductId,
+              revisionNote: linked.businessConfirmRemark ?? "",
               savedAt: linked.updatedAt,
             }
           : emptyDesignConfirmValues(order.projectProductId ?? projectProductId);
@@ -934,13 +924,26 @@ export function DesignConfirmItemForm({
 
   const valuesFor = (orderId: string) =>
     valuesByOrder[orderId] ?? emptyDesignConfirmValues(projectProductId);
+  const setOrderValues = (orderId: string, patch: Partial<DesignConfirmValues>) =>
+    setValuesByOrder((current) => ({
+      ...current,
+      [orderId]: {
+        ...(current[orderId] ?? emptyDesignConfirmValues(projectProductId)),
+        ...patch,
+      },
+    }));
   const isOrderValid = (values: DesignConfirmValues) => !!values.projectProductId;
 
-  const progressValues = candidateOrders.flatMap((order) => [
-    valuesFor(order.id).projectProductId,
-    confirmations?.some((row) => row.designOrderId === order.id) ?? false,
-  ]);
-  const progress = useItemFormProgress(progressValues, onProgressChange);
+  /** 进度口径：只读内容不计入；每张设计单只有「确认/未确认」两态，确认即完成。 */
+  const isOrderConfirmed = (order: DesignOrderRecord) =>
+    confirmations?.some(
+      (row) =>
+        row.designOrderId === order.id &&
+        (row.businessConfirmResult === "passed" ||
+          (!row.businessConfirmResult && row.contentConfirmed)),
+    ) ?? false;
+  const progressValues = candidateOrders.map(isOrderConfirmed);
+  useItemFormProgress(progressValues, onProgressChange);
 
   const submitOrder = async (order: DesignOrderRecord) => {
     if (submittingRef.current) return;
@@ -949,6 +952,8 @@ export function DesignConfirmItemForm({
       toast.error(t("Operation failed"), { description: t("Required fields") });
       return;
     }
+    const remark = values.revisionNote.trim();
+    const result = remark ? "revision" : "passed";
     submittingRef.current = order.id;
     setSubmittingOrderId(order.id);
     try {
@@ -958,12 +963,25 @@ export function DesignConfirmItemForm({
         projectProductId: values.projectProductId || order.projectProductId || projectProductId || null,
         sourceTaskId: taskId ?? null,
         designOrderId: order.id,
-        contentConfirmed: true,
+        contentConfirmed: !remark,
+        businessConfirmResult: result,
+        businessConfirmRemark: remark || null,
       };
       if (linked) await updateDesignConfirmation(linked.id, input);
       else await createDesignConfirmation(input);
-      await Promise.all([syncItemFormStatus(taskId, progress, "done"), mutate()]);
-      toast.success(t("Saved successfully"));
+      const confirmedCount = candidateOrders.filter((o) =>
+        o.id === order.id ? result === "passed" : isOrderConfirmed(o),
+      ).length;
+      const nextProgress = {
+        filled: confirmedCount,
+        total: candidateOrders.length,
+        percent:
+          candidateOrders.length === 0
+            ? 0
+            : Math.round((confirmedCount / candidateOrders.length) * 100),
+      };
+      await Promise.all([syncItemFormStatus(taskId, nextProgress), mutate()]);
+      toast.success(t(result === "passed" ? "Confirmed" : "Needs revision"));
     } catch (error) {
       toast.error((error as Error).message || t("Operation failed"));
     } finally {
@@ -974,30 +992,65 @@ export function DesignConfirmItemForm({
 
   const productOf = (order: DesignOrderRecord) =>
     products?.find((item) => item.id === order.projectProductId) ?? null;
+  const sampleFeeOf = (order: DesignOrderRecord) => {
+    const expense =
+      expenses.find((item) => item.id === order.sampleFeeExpenseId) ??
+      expenses
+        .filter(
+          (item) =>
+            item.type === "sample_fee" && item.projectId === (order.projectId ?? projectId),
+        )
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const status = expense?.status ?? order.sampleFeeStatus ?? "none";
+    return {
+      label:
+        status === "paid" ? t("Paid") : status === "pending" ? t("Pending") : t("No expense"),
+      link: expense ? { href: `/apps/expenses/${expense.id}`, label: expense.number } : null,
+    };
+  };
   const activeOrder =
     candidateOrders.find((order) => order.id === activeOrderId) ?? candidateOrders[0] ?? null;
-  const formTabs = candidateOrders.map((order) => {
+  const formTabs = candidateOrders.map((order, index) => {
     const product = productOf(order);
-    const linked = confirmations?.some((row) => row.designOrderId === order.id);
+    const linked = confirmations?.find((row) => row.designOrderId === order.id) ?? null;
+    const fee = sampleFeeOf(order);
+    const orderLabel = `${t("Design order")} ${index + 1}`;
     return {
       value: order.id,
       label: (
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate">
-            {order.productName || productLabel(product) || order.number || order.id}
-          </span>
-          {linked ? (
+          <span className="truncate">{orderLabel}</span>
+          {linked?.businessConfirmResult === "passed" ? (
             <Check className="size-3.5 shrink-0 text-emerald-500" aria-label={t("Confirmed")} />
+          ) : null}
+          {linked?.businessConfirmResult === "revision" ? (
+            <MessageSquare
+              className="size-3.5 shrink-0 text-amber-500"
+              aria-label={t("Needs revision")}
+            />
+          ) : null}
+          {linked?.businessConfirmResult === "rejected" ? (
+            <X className="size-3.5 shrink-0 text-destructive" aria-label={t("Rejected")} />
           ) : null}
         </span>
       ),
-      content: <DesignOrderSummary order={order} product={product} />,
+      content: (
+        <DesignOrderFormView
+          order={order}
+          product={product}
+          sampleFeeLabel={fee.label}
+          sampleFeeLink={fee.link}
+          revisionNote={valuesFor(order.id).revisionNote}
+          onRevisionNoteChange={(revisionNote) => setOrderValues(order.id, { revisionNote })}
+        />
+      ),
     };
   });
 
   if (isLoading || productsLoading || ordersLoading) return <Loading className="min-h-40" />;
 
   return (
+    <AnnotationReadsProvider taskId={taskId}>
     <>
     <div className="space-y-4">
       <ProjectProductTabs
@@ -1007,39 +1060,40 @@ export function DesignConfirmItemForm({
         projectId={projectId}
         taskId={taskId}
         allowCreate={false}
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={t("Add design order")}
+            title={t("Add design order")}
+            onClick={() => setOrderDialogOpen(true)}
+            disabled={!projectProductId}
+          >
+            <Plus className="size-4" />
+          </Button>
+        }
       />
-
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label={t("Add design order")}
-          title={t("Add design order")}
-          onClick={() => setOrderDialogOpen(true)}
-          disabled={!projectProductId}
-        >
-          <Plus className="size-4" />
-        </Button>
-      </div>
 
       <FormWithTabs
         tabs={formTabs}
         value={activeOrder?.id ?? ""}
         onValueChange={setActiveOrderId}
         tabsLabel={t("Business design order")}
+        tabsListClassName="w-fit! justify-start!"
         empty={t("No design order")}
         actions={
           activeOrder ? (
-            <ButtonSaveDemo
-              type="button"
-              disabled={
-                !isOrderValid(valuesFor(activeOrder.id)) || submittingOrderId === activeOrder.id
-              }
-              onClick={() => void submitOrder(activeOrder)}
-            >
-              {submittingOrderId === activeOrder.id ? "…" : t("Confirm")}
-            </ButtonSaveDemo>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <ButtonSaveDemo
+                type="button"
+                disabled={!isOrderValid(valuesFor(activeOrder.id)) || submittingOrderId === activeOrder.id}
+                loading={submittingOrderId === activeOrder.id}
+                onClick={() => void submitOrder(activeOrder)}
+              >
+                {t("Confirm")}
+              </ButtonSaveDemo>
+            </div>
           ) : null
         }
       />
@@ -1061,6 +1115,7 @@ export function DesignConfirmItemForm({
       />
     </LargeDialog>
     </>
+    </AnnotationReadsProvider>
   );
 }
 

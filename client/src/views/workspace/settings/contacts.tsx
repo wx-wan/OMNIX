@@ -123,7 +123,7 @@ const ContactsSettings = () => {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              <ButtonSaveDemo onClick={save} disabled={saving}>{saving ? "…" : t("Save")}</ButtonSaveDemo>
+              <ButtonSaveDemo onClick={save} loading={saving}>{t("Save")}</ButtonSaveDemo>
               <Button variant="outline" onClick={() => void run(() => customerSettingsOps.runWarning().then(mutateJobs), t("Warning task completed"))}>{t("Run warning now")}</Button>
               <Button variant="outline" onClick={() => void run(() => customerSettingsOps.runRecycle().then(mutateJobs), t("Recycle task completed"))}>{t("Run recycle now")}</Button>
             </div>

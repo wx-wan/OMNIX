@@ -23,6 +23,8 @@ export type ItemActionKind = "create" | "message";
 export type ItemActionPreset = {
   id: string;
   label: string;
+  /** 新增预设统一用 i18n key 展示；旧预设继续沿用既有中文 label。 */
+  labelKey?: string;
   kind: ItemActionKind;
   /** create：下一任务标题与描述。 */
   taskTitle?: string;
@@ -47,6 +49,7 @@ const INPUT_PRESETS: ItemActionPreset[] = [
 const OUTPUT_PRESETS: ItemActionPreset[] = [
   { id: "quotation", label: "新建报价", kind: "create", taskTitle: "新建报价", taskDescription: "在事项详情中按价格核算表填写报价：材料、工序、辅材、费用与报价。" },
   { id: "quotation-preview", label: "预览报价", kind: "create", taskTitle: "预览报价", taskDescription: "按价格核算结果预览、修改并下载报价。" },
+  { id: "quotation-feedback", label: "报价反馈", labelKey: "New quotation feedback", kind: "create", taskTitle: "报价反馈", taskDescription: "记录客户对报价的价格、产品、交期与包装反馈，形成后续行动。" },
   { id: "sampling", label: "打样单", kind: "create", taskTitle: "打样单", taskDescription: "生成打样单，列明样品规格、打样费用与预计完成时间。" },
   { id: "design", label: "设计单", kind: "create", taskTitle: "设计单", taskDescription: "生成设计单，明确设计稿数量、风格与交付时间。" },
   { id: "contract", label: "合同", kind: "create", taskTitle: "合同", taskDescription: "依据报价与条款生成合同草案，待法务与客户确认。" },
@@ -87,7 +90,7 @@ export function ItemActionMenu({
         className="inline-flex h-8 w-full items-center justify-between gap-1 rounded-md border bg-background px-2 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className={cn("truncate text-xs", selected ? "text-foreground" : "text-muted-foreground")}>
-          {selected ? selected.label : t("Actions")}
+          {selected ? (selected.labelKey ? t(selected.labelKey) : selected.label) : t("Actions")}
         </span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
@@ -96,7 +99,7 @@ export function ItemActionMenu({
         <DropdownMenuSeparator />
         {presets.map((preset) => (
           <DropdownMenuItem key={preset.id} onClick={() => onChange(preset.id)}>
-            {preset.label}
+            {preset.labelKey ? t(preset.labelKey) : preset.label}
             {value === preset.id ? <Check className="ms-auto size-4" /> : null}
           </DropdownMenuItem>
         ))}

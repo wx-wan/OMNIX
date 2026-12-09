@@ -203,12 +203,62 @@ export class TasksService {
     return { contactId };
   }
 
+  /** 批注已读进度（Setting KV：task.annotation.read.<id>）：按用户记录每个字段标签的已读条数。 */
+  private static annotationReadsKey(id: string) {
+    return `task.annotation.read.${id}`;
+  }
+
+  private parseAnnotationReads(value: string | null | undefined) {
+    if (!value) return {} as Record<string, Record<string, number>>;
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return parsed && typeof parsed === "object"
+        ? (parsed as Record<string, Record<string, number>>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async getAnnotationReads(id: string, userId?: string) {
+    const row = await this.prisma.setting.findUnique({
+      where: { key: TasksService.annotationReadsKey(id) },
+    });
+    const all = this.parseAnnotationReads(row?.value);
+    return { reads: (userId ? all[userId] : null) ?? {} };
+  }
+
+  async setAnnotationReads(
+    id: string,
+    userId: string | undefined,
+    reads: Record<string, number>,
+  ) {
+    if (!userId) throw new BadRequestException("缺少当前用户");
+    await this.ensureExists(id);
+    const key = TasksService.annotationReadsKey(id);
+    const row = await this.prisma.setting.findUnique({ where: { key } });
+    const all = this.parseAnnotationReads(row?.value);
+    const merged = { ...(all[userId] ?? {}) };
+    for (const [label, count] of Object.entries(reads)) {
+      const parsed = Number(count);
+      if (Number.isFinite(parsed)) merged[label] = Math.max(0, Math.trunc(parsed));
+    }
+    all[userId] = merged;
+    await this.prisma.setting.upsert({
+      where: { key },
+      create: { key, value: JSON.stringify(all) },
+      update: { value: JSON.stringify(all) },
+    });
+    return { reads: merged };
+  }
+
   async remove(id: string) {
     const task = await this.ensureExists(id);
     if (task.mandatory) throw new BadRequestException("必做事项不允许删除");
     if (task.fromDefaults) throw new BadRequestException("首选项默认事项不允许删除");
     await this.prisma.$transaction([
       this.prisma.setting.deleteMany({ where: { key: TasksService.contactKey(id) } }),
+      this.prisma.setting.deleteMany({ where: { key: TasksService.annotationReadsKey(id) } }),
       this.prisma.task.delete({ where: { id } }),
     ]);
     await this.syncProjectProgress(task.projectId);

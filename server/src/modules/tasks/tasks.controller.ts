@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -75,6 +76,24 @@ export class TasksController {
   @UseGuards(MemberGuard)
   setContact(@Param("id") id: string, @Body() dto: { contactId: string | null }) {
     return this.svc.setContactId(id, dto.contactId);
+  }
+
+  /** 批注已读状态：按当前用户记录每个字段标签的已读条数。 */
+  @Get(":id/annotation-reads")
+  getAnnotationReads(@Param("id") id: string, @Req() req: Request) {
+    const userId = (req.session as { userId?: string } | undefined)?.userId;
+    return this.svc.getAnnotationReads(id, userId);
+  }
+
+  @Put(":id/annotation-reads")
+  @UseGuards(MemberGuard)
+  setAnnotationReads(
+    @Param("id") id: string,
+    @Body() dto: { reads?: Record<string, number> },
+    @Req() req: Request,
+  ) {
+    const userId = (req.session as { userId?: string } | undefined)?.userId;
+    return this.svc.setAnnotationReads(id, userId, dto.reads ?? {});
   }
 
   @Patch(":id")

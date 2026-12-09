@@ -79,6 +79,9 @@ export function toCustomerInput(customer: Customer): CustomerInput {
     customerType: customer.customerType ?? "",
     source: customer.source ?? "",
     website: customer.website ?? "",
+    payerName: customer.payerName ?? "",
+    payerBank: customer.payerBank ?? "",
+    payerAccount: customer.payerAccount ?? "",
     contacts: (customer.contacts ?? []).map(toContactInput),
   };
 }
@@ -118,6 +121,9 @@ export function toCustomerPayload(form: CustomerInput): Record<string, unknown> 
     source: form.source || undefined,
     country: form.country || undefined,
     website: form.website || undefined,
+    payerName: form.payerName || null,
+    payerBank: form.payerBank || null,
+    payerAccount: form.payerAccount || null,
     contacts: form.contacts.map(toContactPayload),
   };
 }

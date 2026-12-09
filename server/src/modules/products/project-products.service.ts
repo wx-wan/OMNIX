@@ -41,6 +41,7 @@ const include = {
     },
   },
   specVersion: { select: { id: true, versionNo: true, isCurrent: true } },
+  specs: { orderBy: { createdAt: "desc" } },
   attachments: { orderBy: { createdAt: "desc" } },
 } satisfies Prisma.ProjectProductInclude;
 

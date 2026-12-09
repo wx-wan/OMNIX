@@ -109,6 +109,8 @@ export default function TasksPage({
 }: { projectId?: string; embedded?: boolean } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const openTaskDetail = (taskId: string) =>
+    navigate(`/issues/${taskId}?kind=task${embedded ? "&tab=Tasks" : ""}`);
   const { snap, lang, projectName, isLoading: wsLoading } = useWorkspace();
   const { defaults } = useWorkspaceDefaults();
   useProjectStageStore();
@@ -410,7 +412,7 @@ export default function TasksPage({
                           <td className="p-2 px-3 py-3 align-middle whitespace-nowrap">
                             <button
                               type="button"
-                              onClick={() => navigate(`/issues/${task.id}?kind=task`)}
+                              onClick={() => openTaskDetail(task.id)}
                               className="min-w-0 text-left hover:text-primary"
                             >
                               <h6 className="flex max-w-72 items-baseline gap-2 truncate text-sm font-medium">
@@ -539,7 +541,7 @@ export default function TasksPage({
                   >
                     <button
                       type="button"
-                      onClick={() => navigate(`/issues/${task.id}?kind=task`)}
+                      onClick={() => openTaskDetail(task.id)}
                       className={`text-start font-medium hover:text-primary ${
                         task.status === "done" || task.status === "closed"
                           ? "text-muted-foreground line-through"

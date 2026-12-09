@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import { useTasks } from "src/api/tasks/use-tasks";
 import {
@@ -60,6 +60,7 @@ import {
   archiveProject,
   getStageView,
   projectNo,
+  projectTabFromParam,
   projectStage,
   removeRecord,
   restoreProject,
@@ -170,6 +171,9 @@ const STATUS_TONE_BADGE: Record<string, string> = {
   lost: "bg-destructive/10 text-destructive",
 };
 
+/** 阶段卡片未解决问题色块：浅红，追加在任务状态色块之后。 */
+const OPEN_ISSUE_DOT = "bg-destructive/30";
+
 /** 迭代子任务状态色：默认灰、完成绿、进行中蓝、逾期橙。 */
 const SPRINT_DOT: Record<string, string> = {
   done: "bg-teal-400",
@@ -242,7 +246,14 @@ export default function ProjectDetailPage() {
   const { t } = useTranslation();
   const { id = "p1" } = useParams();
   const { snap, zh, user, userName, isLoading } = useWorkspace();
-  const [tab, setTab] = useState("Overview");
+  const [params, setParams] = useSearchParams();
+  const tab = projectTabFromParam(params.get("tab")) ?? "Overview";
+  const setTab = (key: string) => {
+    const next = new URLSearchParams(params);
+    if (key === "Overview") next.delete("tab");
+    else next.set("tab", key);
+    setParams(next, { replace: true });
+  };
   const [dialog, setDialog] = useState<ProjectDialog | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
@@ -485,19 +496,7 @@ export default function ProjectDetailPage() {
         if (!info.completedAt) {
           return `${startText} – ${fullDate(info.estimatedEnd.toISOString())}`;
         }
-        return (
-          <span
-            className={
-              info.variance === 0
-                ? "text-foreground"
-                : info.variance === -1
-                  ? "text-green-600"
-                  : "text-red-500"
-            }
-          >
-            {startText} – {fullDate(info.completedAt.toISOString())}
-          </span>
-        );
+        return `${startText} – ${fullDate(info.completedAt.toISOString())}`;
       })(),
       statusText: finished
         ? tr("Done", "完成")
@@ -510,11 +509,25 @@ export default function ProjectDetailPage() {
           ? CARD_TONE.active
           : CARD_TONE.todo,
       desc: STAGE_DESC[stage.key]?.[zh ? "zh" : "en"] ?? "",
-      dots: tasks.map((task) => ({
-        key: task.id,
-        title: `${taskNo(task, dbTasks)} ${task.title} · ${labelOf(task.status)}`,
-        tone: SPRINT_DOT[task.status] ?? "bg-slate-200",
-      })),
+      dots: [
+        ...tasks.map((task) => ({
+          key: task.id,
+          title: `${taskNo(task, dbTasks)} ${task.title} · ${labelOf(task.status)}`,
+          tone: SPRINT_DOT[task.status] ?? "bg-slate-200",
+        })),
+        ...dbIssues
+          .filter(
+            (issue) =>
+              issue.sprintId === stage.key &&
+              issue.status !== "done" &&
+              issue.status !== "closed",
+          )
+          .map((issue) => ({
+            key: `issue-${issue.id}`,
+            title: `#Q${issue.number} ${issue.title} · ${labelOf(issue.status)}`,
+            tone: OPEN_ISSUE_DOT,
+          })),
+      ],
       done: tasks.filter((task) => isTaskDone(task.status)).length,
       total: tasks.length,
       progress: stageTaskProgress(tasks),

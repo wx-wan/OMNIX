@@ -1262,8 +1262,8 @@ export function QuotationItemForm({
       </Accordion>
 
       <div className="flex justify-end">
-        <ButtonSaveDemo type="submit" disabled={submitting}>
-          {submitting ? "…" : t("Save")}
+        <ButtonSaveDemo type="submit" loading={submitting}>
+          {t("Save")}
         </ButtonSaveDemo>
       </div>
     </form>

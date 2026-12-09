@@ -104,12 +104,12 @@ const FileItem: React.FC<FileItemProps> = ({
       "relative overflow-hidden z-40 bg-white dark:bg-white/10 flex flex-col items-start justify-start md:h-24 p-4 mt-4 w-full mx-auto rounded-md shadow-sm",
     )}
   >
-    <div className="flex justify-between w-full items-center gap-4">
+    <div className="flex w-full items-center gap-2">
       <motion.p
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         layout
-        className="text-sm font-medium text-neutral-700 dark:text-neutral-300 truncate max-w-xs"
+        className="min-w-0 truncate text-sm font-medium text-neutral-700 dark:text-neutral-300"
       >
         {file.name}
       </motion.p>
@@ -117,7 +117,7 @@ const FileItem: React.FC<FileItemProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         layout
-        className="rounded-lg px-2 py-1 w-fit shrink-0 text-xs font-medium text-neutral-600 dark:bg-white/20 dark:text-white shadow-input"
+        className="w-fit shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-neutral-600 shadow-input dark:bg-white/20 dark:text-white"
       >
         {formatFileSize(file.size)} MB
       </motion.p>

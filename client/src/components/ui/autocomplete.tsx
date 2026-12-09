@@ -320,8 +320,10 @@ const AutocompleteInput = ({
   onKeyDown,
   ...props
 }: AutocompleteInputProps) => {
-  const { open, setOpen, inputValue, setInputValue, inputWrapperRef, inputRef, disabled, highlightNext, highlightPrev, selectHighlighted } =
+  const { open, setOpen, inputValue, selectedValue, setInputValue, inputWrapperRef, inputRef, disabled, highlightNext, highlightPrev, selectHighlighted } =
     useAc()
+
+  const hasClear = showClear && Boolean(selectedValue || inputValue)
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     switch (e.key) {
@@ -351,7 +353,7 @@ const AutocompleteInput = ({
   }
 
   return (
-    <div ref={inputWrapperRef} className='relative w-full'>
+    <div ref={inputWrapperRef} className='group/autocomplete relative w-full'>
       <input
         ref={inputRef}
         data-slot='autocomplete-input'
@@ -373,7 +375,11 @@ const AutocompleteInput = ({
         className={cn(inputVariants({ size }), className)}
         {...props}
       />
-      {showTrigger && <AutocompleteTrigger />}
+      {showTrigger && (
+        <AutocompleteTrigger
+          className={hasClear ? 'group-hover/autocomplete:hidden has-[+[data-slot=autocomplete-clear:focus-visible]]:hidden' : undefined}
+        />
+      )}
       {showClear && <AutocompleteClear />}
     </div>
   )
@@ -887,7 +893,7 @@ const AutocompleteClear = ({
       onClick={clearSelection}
       aria-label='Clear'
       className={cn(
-        'ring-offset-background focus:ring-ring absolute top-1/2 -translate-y-1/2 cursor-pointer opacity-70 transition-opacity hover:opacity-100 focus:ring-0 focus:ring-offset-0 focus:outline-none disabled:pointer-events-none',
+        'ring-offset-background focus:ring-ring pointer-events-none absolute top-1/2 -translate-y-1/2 cursor-pointer opacity-0 transition-opacity group-hover/autocomplete:pointer-events-auto group-hover/autocomplete:opacity-70 hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus:ring-0 focus:ring-offset-0 focus:outline-none disabled:pointer-events-none',
         className
       )}
       {...props}
@@ -912,7 +918,7 @@ const AutocompleteTrigger = ({
       onClick={() => setOpen(!open)}
       aria-label='Toggle suggestions'
       className={cn(
-        'focus:ring-ring ring-offset-background absolute top-1/2 -translate-y-1/2 cursor-pointer focus:ring-0 focus:ring-offset-0 focus:outline-none disabled:pointer-events-none has-[+[data-slot=autocomplete-clear]]:hidden',
+        'focus:ring-ring ring-offset-background absolute top-1/2 -translate-y-1/2 cursor-pointer focus:ring-0 focus:ring-offset-0 focus:outline-none disabled:pointer-events-none',
         className
       )}
       {...props}

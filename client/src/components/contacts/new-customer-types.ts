@@ -23,6 +23,9 @@ export type CustomerInput = {
   customerType: string;
   source: string;
   website: string;
+  payerName: string;
+  payerBank: string;
+  payerAccount: string;
   contacts: CustomerContactInput[];
 };
 
@@ -46,5 +49,8 @@ export const emptyCustomer = (): CustomerInput => ({
   customerType: "",
   source: "",
   website: "",
+  payerName: "",
+  payerBank: "",
+  payerAccount: "",
   contacts: [emptyContact(true)],
 });

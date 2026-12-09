@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import useSWR from "swr";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, Loader2 } from "lucide-react";
 import {
   getQuotationTemplate,
   updateQuotationTemplate,
@@ -91,11 +91,11 @@ export default function SettingsTemplateDetail() {
                 onClick={() => void download()}
                 disabled={!template || downloading}
               >
-                <Download />
-                {downloading ? "…" : t("Download Excel")}
+                {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download />}
+                {t("Download Excel")}
               </Button>
-              <ButtonSaveDemo onClick={() => void save()} disabled={!template || saving}>
-                {saving ? "…" : t("Save")}
+              <ButtonSaveDemo onClick={() => void save()} disabled={!template} loading={saving}>
+                {t("Save")}
               </ButtonSaveDemo>
             </div>
           </CardHeader>

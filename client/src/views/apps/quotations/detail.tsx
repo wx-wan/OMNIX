@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Download } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import useSWR from "swr";
 import {
   Breadcrumb,
@@ -137,11 +137,11 @@ export default function QuotationDetailPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" className="h-7" onClick={() => void download()} disabled={downloading}>
-            <Download />
-            {downloading ? "…" : t("Download Excel")}
+            {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download />}
+            {t("Download Excel")}
           </Button>
-          <ButtonSaveDemo className="h-7" onClick={() => void save()} disabled={saving}>
-            {saving ? "…" : t("Save")}
+          <ButtonSaveDemo className="h-7" onClick={() => void save()} loading={saving}>
+            {t("Save")}
           </ButtonSaveDemo>
         </div>
       </div>

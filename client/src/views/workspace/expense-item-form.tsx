@@ -27,6 +27,7 @@ import {
   type ExpenseInput,
   type ExpenseRecord,
 } from "@/api/expenses/use-expenses";
+import { useCustomer } from "@/api/customers/use-customers";
 import {
   syncItemFormStatus,
   useItemFormProgress,
@@ -55,7 +56,6 @@ export type ExpenseFormValues = {
   remittanceAmount: string;
   receivedAmount: string;
   receivedAt: string;
-  dueDate: string;
   paymentMethod: string;
   payerName: string;
   payerBank: string;
@@ -78,7 +78,6 @@ export const emptyExpenseFormValues = (): ExpenseFormValues => ({
   remittanceAmount: "",
   receivedAmount: "",
   receivedAt: "",
-  dueDate: "",
   paymentMethod: "",
   payerName: "",
   payerBank: "",
@@ -97,6 +96,26 @@ export const expenseProgressValues = (values: ExpenseFormValues): unknown[] => [
   values.status === "paid",
 ];
 
+type PaymentDefaults = {
+  payerName?: string | null;
+  payerBank?: string | null;
+  payerAccount?: string | null;
+};
+
+/** 客户来款信息默认值：只补空字段，不覆盖用户已录入内容。 */
+export const applyCustomerPaymentDefaults = <T extends ExpenseFormValues>(
+  values: T,
+  customer?: PaymentDefaults | null,
+): T => {
+  if (!customer) return values;
+  return {
+    ...values,
+    payerName: values.payerName || customer.payerName || "",
+    payerBank: values.payerBank || customer.payerBank || "",
+    payerAccount: values.payerAccount || customer.payerAccount || "",
+  };
+};
+
 export const toDateInputValue = (value?: string | null): string => {
   if (!value) return "";
   const date = new Date(value);
@@ -113,7 +132,6 @@ export const fromExpenseRecord = (expense: ExpenseRecord): ExpenseFormValues => 
   remittanceAmount: expense.remittanceAmount == null ? "" : String(expense.remittanceAmount),
   receivedAmount: expense.receivedAmount == null ? "" : String(expense.receivedAmount),
   receivedAt: toDateInputValue(expense.receivedAt),
-  dueDate: toDateInputValue(expense.dueDate),
   paymentMethod: expense.paymentMethod ?? "",
   payerName: expense.payerName ?? "",
   payerBank: expense.payerBank ?? "",
@@ -152,7 +170,6 @@ export const buildExpenseInput = (
   receivedAmount: toNumberOrNull(values.receivedAmount),
   attachments: values.attachments,
   receivedAt: toIsoDate(values.receivedAt),
-  dueDate: toIsoDate(values.dueDate),
   description: values.description.trim() || null,
 });
 
@@ -206,7 +223,7 @@ export function ExpenseFormFields({
           id="expense-transaction"
           value={values.transactionNo}
           onChange={(event) => set({ transactionNo: event.target.value })}
-          placeholder="TRX-20261202-001"
+          placeholder={t("Transaction no. placeholder")}
           disabled={disabled}
         />
       </Field>
@@ -240,16 +257,6 @@ export function ExpenseFormFields({
           value={values.remittanceAmount}
           onChange={(event) => set({ remittanceAmount: event.target.value })}
           placeholder="0.00"
-          disabled={disabled}
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="expense-due">{t("Expected collection date")}</FieldLabel>
-        <DatePicker
-          id="expense-due"
-          value={values.dueDate}
-          onChange={(value) => set({ dueDate: value ?? "" })}
-          placeholder={t("Select a date")}
           disabled={disabled}
         />
       </Field>
@@ -303,7 +310,7 @@ export function ExpenseFormFields({
           id="expense-payer"
           value={values.payerName}
           onChange={(event) => set({ payerName: event.target.value })}
-          placeholder="Acme Co., Ltd."
+          placeholder={t("Payer placeholder")}
           disabled={disabled}
         />
       </Field>
@@ -313,7 +320,7 @@ export function ExpenseFormFields({
           id="expense-payer-bank"
           value={values.payerBank}
           onChange={(event) => set({ payerBank: event.target.value })}
-          placeholder="Bank of China"
+          placeholder={t("Payer bank placeholder")}
           disabled={disabled}
         />
       </Field>
@@ -323,7 +330,7 @@ export function ExpenseFormFields({
           id="expense-payer-account"
           value={values.payerAccount}
           onChange={(event) => set({ payerAccount: event.target.value })}
-          placeholder="**** **** 1234"
+          placeholder={t("Payer account placeholder")}
           disabled={disabled}
         />
       </Field>
@@ -385,9 +392,11 @@ export function ExpenseItemForm({
 }) {
   const { t } = useTranslation();
   const { expenses, isLoading, mutate } = useExpenses();
+  const { data: customer } = useCustomer(customerId ?? null);
   const [values, setValues] = useState<ExpenseFormValues>(emptyExpenseFormValues);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const defaultsAppliedFor = useRef<string | null>(null);
 
   const linked = expenses.find(
     (row) => row.sourceTaskId === taskId && row.type === SAMPLE_FEE_TYPE,
@@ -395,8 +404,15 @@ export function ExpenseItemForm({
   const progress = useItemFormProgress(expenseProgressValues(values), onProgressChange);
 
   useEffect(() => {
-    if (linked) setValues(fromExpenseRecord(linked));
-  }, [linked?.id]);
+    if (linked) {
+      defaultsAppliedFor.current = null;
+      setValues(fromExpenseRecord(linked));
+      return;
+    }
+    if (!customerId || !customer || defaultsAppliedFor.current === customerId) return;
+    defaultsAppliedFor.current = customerId;
+    setValues((prev) => applyCustomerPaymentDefaults(prev, customer));
+  }, [linked?.id, customerId, customer]);
 
   const submit = async () => {
     if (submittingRef.current) return;

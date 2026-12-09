@@ -272,6 +272,9 @@ const CustomerDetailPage = () => {
                             { label: t("Website"), value: customer.website
                               ? <a href={customerWebsiteHref(customer.website)} target="_blank" rel="noreferrer" className="hover:underline">{customer.website}</a>
                               : "—" },
+                            { label: t("Payer"), value: customer.payerName || "—" },
+                            { label: t("Payer bank"), value: customer.payerBank || "—" },
+                            { label: t("Payer account"), value: customer.payerAccount || "—" },
                             { label: t("Owner"), value: ownerName(customer.ownerId) },
                           ].map(({ label, value }) => (
                             <div key={label} className="min-w-0">

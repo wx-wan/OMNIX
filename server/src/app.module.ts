@@ -22,6 +22,7 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
 import { RbacModule } from "./modules/rbac/rbac.module";
 import { UsersModule } from "./modules/users/users.module";
 import { QuotationsModule } from "./modules/quotations/quotations.module";
+import { SalesOrdersModule } from "./modules/sales-orders/sales-orders.module";
 import { QuotationTemplatesModule } from "./modules/quotation-templates/quotation-templates.module";
 import { ExpensesModule } from "./modules/expenses/expenses.module";
 import { SampleStageModule } from "./modules/sample-stage/sample-stage.module";
@@ -36,6 +37,7 @@ import { SampleStageModule } from "./modules/sample-stage/sample-stage.module";
     ChatterModule,
     UsersModule,
     QuotationsModule,
+    SalesOrdersModule,
     QuotationTemplatesModule,
     ExpensesModule,
     SampleStageModule,

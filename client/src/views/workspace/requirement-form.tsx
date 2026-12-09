@@ -8,6 +8,12 @@ import { Input } from "@/components/ui/input";
 import { InputWithAffixes } from "@/components/ui/input-group";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectProductLinkRecord } from "@/api/products/product-master";
+import type { RequirementAttachmentLine } from "@/api/products/product-task-form";
+import {
+  EnumAutocomplete,
+  REQUIREMENT_HARDNESS_OPTIONS,
+  REQUIREMENT_MATERIAL_OPTIONS,
+} from "./product-requirement-form";
 
 export type UploadItem = { name?: string; url: string; uploadedAt?: string };
 
@@ -52,6 +58,7 @@ export type RequirementDraft = {
   packagingHeight: string;
   demandImages: string[];
   logoImages: string[];
+  attachments: RequirementAttachmentLine[];
 };
 
 const draftStr = (value: unknown) => (typeof value === "string" ? value : "");
@@ -86,6 +93,14 @@ export const requirementDraftOf = (product?: ProjectProductLinkRecord | null): R
     packagingHeight: draftNum(packagingSize.height),
     demandImages: draftImages(req.demandImages ?? product?.demandImage),
     logoImages: draftImages(req.logoImages),
+    attachments: (product?.attachments ?? []).map((file) => ({
+      id: file.id,
+      fileType: file.fileType,
+      name: file.name,
+      url: file.url,
+      ...(file.version ? { version: file.version } : {}),
+      ...(file.remark ? { remark: file.remark } : {}),
+    })),
   };
 };
 
@@ -147,11 +162,9 @@ export const draftToRequirements = (draft: RequirementDraft): Record<string, unk
 export function RequirementDraftFields({
   draft,
   onChange,
-  attachments,
 }: {
   draft: RequirementDraft;
   onChange: (patch: Partial<RequirementDraft>) => void;
-  attachments?: ProjectProductLinkRecord["attachments"];
 }) {
   const { t } = useTranslation();
   const sizeInputs = [
@@ -163,15 +176,17 @@ export function RequirementDraftFields({
     <>
       <Field>
         <FieldLabel>{t("Material")}</FieldLabel>
-        <Input
+        <EnumAutocomplete
           value={draft.material}
-          onChange={(event) => onChange({ material: event.target.value })}
+          onChange={(material) => onChange({ material })}
+          options={REQUIREMENT_MATERIAL_OPTIONS}
           placeholder={t("Material placeholder")}
         />
       </Field>
-      <Field>
+      <Field className="sm:col-span-2">
         <FieldLabel>{t("Color number")}</FieldLabel>
-        <Input
+        <Textarea
+          rows={3}
           value={draft.colorNo}
           onChange={(event) => onChange({ colorNo: event.target.value })}
           placeholder={t("Color number placeholder")}
@@ -179,9 +194,10 @@ export function RequirementDraftFields({
       </Field>
       <Field>
         <FieldLabel>{t("Hardness requirement")}</FieldLabel>
-        <Input
+        <EnumAutocomplete
           value={draft.hardness}
-          onChange={(event) => onChange({ hardness: event.target.value })}
+          onChange={(hardness) => onChange({ hardness })}
+          options={REQUIREMENT_HARDNESS_OPTIONS}
           placeholder={t("Hardness placeholder")}
         />
       </Field>
@@ -195,7 +211,7 @@ export function RequirementDraftFields({
         />
       </Field>
       <Field>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-4">
           {sizeInputs.map(([key, label]) => (
             <div key={key} className="min-w-0 space-y-2">
               <FieldLabel>{label}</FieldLabel>
@@ -213,7 +229,7 @@ export function RequirementDraftFields({
       <Field className="sm:col-span-2">
         <FieldLabel>{t("Functional requirement")}</FieldLabel>
         <Textarea
-          rows={2}
+          rows={3}
           value={draft.functionalRequirement}
           onChange={(event) => onChange({ functionalRequirement: event.target.value })}
           placeholder={t("Functional requirement placeholder")}
@@ -222,7 +238,7 @@ export function RequirementDraftFields({
       <Field className="sm:col-span-2">
         <FieldLabel>{t("Acceptance criteria")}</FieldLabel>
         <Textarea
-          rows={2}
+          rows={3}
           value={draft.acceptanceCriteria}
           onChange={(event) => onChange({ acceptanceCriteria: event.target.value })}
           placeholder={t("Acceptance criteria placeholder")}
@@ -231,14 +247,14 @@ export function RequirementDraftFields({
       <Field className="sm:col-span-2">
         <FieldLabel>{t("Packaging note")}</FieldLabel>
         <Textarea
-          rows={2}
+          rows={5}
           value={draft.packagingNote}
           onChange={(event) => onChange({ packagingNote: event.target.value })}
           placeholder={t("Packaging note placeholder")}
         />
       </Field>
       <Field className="sm:col-span-2">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-4">
           {(["packagingLength", "packagingWidth", "packagingHeight"] as const).map((key, index) => (
             <div key={key} className="min-w-0 space-y-2">
               <FieldLabel>{t(["Packaging length", "Packaging width", "Packaging height"][index])}</FieldLabel>
@@ -255,18 +271,35 @@ export function RequirementDraftFields({
       </Field>
       {requirementImageField(t("Demand image"), draft.demandImages, (next) => onChange({ demandImages: next }), "Upload images")}
       {requirementImageField(t("Logo image"), draft.logoImages, (next) => onChange({ logoImages: next }), "Upload images")}
-      {attachments ? (
-        <Field>
-          <FieldLabel>{t("Requirement files")}</FieldLabel>
-          <div className="flex flex-wrap gap-1.5">
-            {attachments.length ? attachments.map((file) => (
-              <a key={file.id} href={file.url} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline">
-                {file.name}
-              </a>
-            )) : <span className="text-sm text-muted-foreground">—</span>}
-          </div>
-        </Field>
-      ) : null}
+      <Field className="sm:col-span-2">
+        <FieldLabel>{t("Requirement files")}</FieldLabel>
+        <FileUploadMotion
+          compact
+          accept="image/*,application/pdf"
+          multiple
+          shellClassName="border-foreground/30"
+          emptyStateClassName="border-foreground/40"
+          value={draft.attachments.map((file) => ({
+            url: file.url,
+            filename: file.name || file.url,
+          }))}
+          onUploaded={(files) =>
+            onChange({
+              attachments: [
+                ...draft.attachments,
+                ...files.map((file) => ({
+                  fileType: "other",
+                  name: file.filename ?? file.name ?? file.url,
+                  url: file.url,
+                })),
+              ],
+            })
+          }
+          onRemove={(fileIndex) =>
+            onChange({ attachments: draft.attachments.filter((_, i) => i !== fileIndex) })
+          }
+        />
+      </Field>
     </>
   );
 }
@@ -300,7 +333,7 @@ export function RequirementEditor({
             onChange={(event) => onChange({ customerProductName: event.target.value })}
           />
         </Field>
-        <RequirementDraftFields draft={draft} onChange={onChange} attachments={product.attachments ?? []} />
+        <RequirementDraftFields draft={draft} onChange={onChange} />
       </div>
     </div>
   );

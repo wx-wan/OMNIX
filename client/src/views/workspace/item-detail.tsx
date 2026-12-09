@@ -15,6 +15,7 @@ import {
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import Button22, { DeleteConfirmPopover } from "@/components/shadcn-dashboard/button/button-22";
 import { Button } from "@/components/ui/button";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import {
   Dialog,
   DialogClose,
@@ -32,7 +33,10 @@ import {
 } from "src/api/workspace/use-workspace";
 import { useTasks, updateTask, removeTask } from "src/api/tasks/use-tasks";
 import { useIssues, updateIssue, removeIssue } from "src/api/issues/use-issues";
-import { stageLabel } from "src/api/workspace/project-stages";
+import {
+  projectTabFromParam,
+  stageLabel,
+} from "src/api/workspace/project-stages";
 import { taskNo } from "src/api/workspace/task-no";
 import type { WsTask, WsIssue } from "src/types/apps/workspace";
 import { PeopleField } from "./people-field";
@@ -59,6 +63,7 @@ import type { PricingEditor } from "./quotation-item-form";
 import { PricingSummaryCard } from "./pricing-summary";
 import type { QuotationSummary } from "@/api/quotations/calculation";
 import { QuotationPreviewItem } from "./quotation-preview-item";
+import { QuotationFeedbackItemForm } from "./quotation-feedback-item-form";
 import { ExpenseItemForm } from "./expense-item-form";
 import {
   DesignConfirmItemForm,
@@ -120,6 +125,11 @@ export default function ItemDetailPage() {
     (item.action === "quotation" ||
       item.title === "价格核算" ||
       item.title.toLowerCase() === "price calculation");
+  const quotationFeedbackTask =
+    !issue &&
+    (item.action === "quotation-feedback" ||
+      item.title === "报价反馈" ||
+      item.title.toLowerCase() === "quotation feedback");
   const expenseTask =
     !issue &&
     (item.action === "expense" ||
@@ -153,6 +163,9 @@ export default function ItemDetailPage() {
     : taskNo(item as WsTask, tasks.filter((task) => task.projectId === item.projectId));
   const statusLabelMap = issue ? ISSUE_STATUS_LABEL : STATUS_LABEL;
   const projectId = item.projectId;
+  const sourceTab = projectTabFromParam(params.get("tab"));
+  const projectHref = `/projects/${projectId}${sourceTab ? `?tab=${sourceTab}` : ""}`;
+  const stageHref = `/projects/${projectId}?tab=Sprints`;
   const sprintLabel = item.sprintId && (snap?.sprints ?? []).find((s) => s.id === item.sprintId)?.name;
   const stageName = item.sprintId ? stageLabel(item.sprintId as Parameters<typeof stageLabel>[0], zh) : null;
   const reporterId = issue?.reporterId ?? null;
@@ -191,9 +204,7 @@ export default function ItemDetailPage() {
           <BreadcrumbItem>
             <BreadcrumbLink
               render={
-                <Link
-                  to={`/projects/${projectId}`}
-                />
+                <Link to={projectHref} />
               }
             >
               {projectName(projectId)}
@@ -205,9 +216,7 @@ export default function ItemDetailPage() {
               <BreadcrumbItem>
                 <BreadcrumbLink
                   render={
-                    <Link
-                      to={`/projects/${projectId}/stages/${item.sprintId}`}
-                    />
+                    <Link to={stageHref} />
                   }
                 >
                   {stageName ?? t("Stage")}
@@ -248,6 +257,7 @@ export default function ItemDetailPage() {
             type="button"
             variant="destructive"
             size="sm"
+            className="h-9! w-[70px]!"
             onClick={() => setLostConfirmOpen(true)}
           >
             {t("Lost order")}
@@ -295,6 +305,13 @@ export default function ItemDetailPage() {
               onSummaryChange={setQuoteSummary}
               onImagesChange={setQuoteImages}
               pricingEditorRef={pricingEditorRef}
+            />
+          ) : quotationFeedbackTask ? (
+            <QuotationFeedbackItemForm
+              taskId={item.id}
+              projectId={projectId}
+              customerId={snap?.projects?.find((project) => project.id === projectId)?.customerId}
+              onProgressChange={setFormProgress}
             />
           ) : expenseTask ? (
             <section className="rounded-xl border border-border bg-card p-5">
@@ -360,6 +377,7 @@ export default function ItemDetailPage() {
               <ItemNoteForm
                 key={item.id}
                 initialValue={item.description}
+                isIssue={Boolean(issue)}
                 onProgressChange={setFormProgress}
                 onSave={(description, status) =>
                   update({ description, status } as Partial<Item>)
@@ -385,10 +403,10 @@ export default function ItemDetailPage() {
             <PropertyRow label={t("Status")}>
               <ItemStatusValue value={item.status} labelMap={statusLabelMap} />
             </PropertyRow>
-            {formProgress ? (
+            {formProgress || item.status === "done" ? (
               <PropertyRow label={t("Progress")}>
                 <PmsProgress
-                  value={formProgress.percent}
+                  value={item.status === "done" ? 100 : formProgress?.percent ?? 0}
                   status={item.status === "done" ? "completed" : "active"}
                 />
               </PropertyRow>
@@ -471,10 +489,12 @@ export default function ItemDetailPage() {
 /** 无预设表单事项的默认录入框：填写即推进进度，保存后由公共状态逻辑决定完成状态。 */
 function ItemNoteForm({
   initialValue,
+  isIssue,
   onProgressChange,
   onSave,
 }: {
   initialValue: string;
+  isIssue: boolean;
   onProgressChange: (progress: ItemFormProgress) => void;
   onSave: (description: string, status: string) => Promise<unknown>;
 }) {
@@ -489,8 +509,11 @@ function ItemNoteForm({
     if (submitting) return;
     setSubmitting(true);
     try {
-      await onSave(value, itemStatusFromProgress(progress));
-      toast.success(t("Saved successfully"));
+      const nextStatus = itemStatusFromProgress(progress);
+      await onSave(value, nextStatus);
+      toast.success(
+        t(nextStatus === "done" ? (isIssue ? "Issue completed" : "Task completed") : "Saved successfully")
+      );
     } catch (error) {
       toast.error((error as Error).message || t("Operation failed"));
     } finally {
@@ -513,9 +536,9 @@ function ItemNoteForm({
         className="min-h-32"
       />
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting}>
-          {submitting ? "…" : t("Save")}
-        </Button>
+        <ButtonSaveDemo type="submit" loading={submitting}>
+          {t("Save")}
+        </ButtonSaveDemo>
       </div>
     </form>
   );

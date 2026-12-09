@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { Loader2 } from "lucide-react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -16,6 +17,7 @@ import type { DateRange } from "react-day-picker";
 import { differenceInCalendarDays } from "date-fns";
 import { toast } from "@/components/shadcn-dashboard/sonner/toast";
 import Loading from "@/components/shadcn-dashboard/spinner/loading";
+import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
 import { DateRangePicker } from "@/components/shadcn-dashboard/date-picker/date-picker-02";
 import { formatDate, useWorkspace } from "src/api/workspace/use-workspace";
 import { useTasks, bulkCompleteTasks } from "src/api/tasks/use-tasks";
@@ -234,7 +236,7 @@ export default function StageDetailPage() {
       const next = nextStage(currentStage);
       if (next !== currentStage)
         await setProjectStage(id!, next, undefined, currentStage);
-      toast.success(t("Saved successfully"));
+      toast.success(t("Stage completed"));
       setConfirmOpen(false);
       // 完成后停留在阶段详情，直接切到下一阶段页；最后一阶段则留在当前页。
       if (next !== currentStage) navigate(`/projects/${id}/stages/${next}`);
@@ -243,9 +245,9 @@ export default function StageDetailPage() {
     }
   };
 
-  /** 事项标题跳转统一详情页：/issues/:id?kind=task|issue。 */
+  /** 事项标题跳转统一详情页；保留来源 Tab，便于面包屑返回阶段页。 */
   const openItem = (kind: "task" | "issue", itemId: string) =>
-    navigate(`/issues/${itemId}?kind=${kind}`);
+    navigate(`/issues/${itemId}?kind=${kind}&tab=Sprints`);
 
   const handleCreateIssue = (values: NewIssueValues) => {
     const nextNumber = Math.max(500, ...projectIssues.map((i) => i.number)) + 1;
@@ -293,7 +295,7 @@ export default function StageDetailPage() {
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbLink render={<Link to={`/projects/${id}`} />}>
+                <BreadcrumbLink render={<Link to={`/projects/${id}?tab=Sprints`} />}>
                   {project?.name ?? "—"}
                 </BreadcrumbLink>
               </BreadcrumbItem>
@@ -436,14 +438,13 @@ export default function StageDetailPage() {
             </div>
             {/* Complete */}
             <div className="p-5">
-              <button
-                type="button"
+              <ButtonSaveDemo
+                className="w-full"
                 onClick={() => setConfirmOpen(true)}
                 disabled={!active}
-                className="h-8 w-full rounded-[10px] bg-foreground px-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {t("Complete stage")}
-              </button>
+              </ButtonSaveDemo>
             </div>
           </div>
         </aside>
@@ -463,7 +464,8 @@ export default function StageDetailPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
             <AlertDialogAction onClick={handleComplete} disabled={completing}>
-              {completing ? "…" : t("Confirm")}
+              {completing ? <Loader2 className="size-4 animate-spin" /> : null}
+              {t("Confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

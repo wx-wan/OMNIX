@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -125,7 +126,8 @@ export function NewQuotationDialog({
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>{t("Cancel")}</DialogClose>
           <Button type="submit" form="new-quotation-form" disabled={submitting || !values.productName.trim()}>
-            {submitting ? "…" : t("Create quotation")}
+            {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
+            {t("Create quotation")}
           </Button>
         </DialogFooter>
       </DialogContent>

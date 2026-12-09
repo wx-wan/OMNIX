@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import ButtonSaveDemo from "@/components/shadcn-dashboard/button/button-10";
-import { useCustomerList } from "@/api/customers/use-customers";
+import { useCustomer, useCustomerList } from "@/api/customers/use-customers";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import {
   ExpenseFormFields,
+  applyCustomerPaymentDefaults,
   emptyExpenseFormValues,
   isExpenseFormValid,
   type ExpenseFormValues,
@@ -42,13 +43,23 @@ export function NewExpenseDialog({
     ...emptyExpenseFormValues(),
     customerId: "",
   });
+  const { data: selectedCustomer } = useCustomer(values.customerId || null);
   const [submitting, setSubmitting] = useState(false);
+  const defaultsAppliedFor = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    defaultsAppliedFor.current = null;
     setValues({ ...emptyExpenseFormValues(), customerId: "" });
     setSubmitting(false);
   }, [open]);
+
+  useEffect(() => {
+    const id = values.customerId;
+    if (!id || !selectedCustomer || defaultsAppliedFor.current === id) return;
+    defaultsAppliedFor.current = id;
+    setValues((prev) => applyCustomerPaymentDefaults(prev, selectedCustomer));
+  }, [values.customerId, selectedCustomer]);
 
   const customerLabel = values.customerId
     ? customers?.items.find((customer) => customer.id === values.customerId)?.name ?? values.customerId
@@ -105,9 +116,10 @@ export function NewExpenseDialog({
           <ButtonSaveDemo
             type="submit"
             form="new-expense-form"
-            disabled={submitting || !isExpenseFormValid(values)}
+            disabled={!isExpenseFormValid(values)}
+            loading={submitting}
           >
-            {submitting ? "…" : t("Create expense")}
+            {t("Create expense")}
           </ButtonSaveDemo>
         </DialogFooter>
       </DialogContent>

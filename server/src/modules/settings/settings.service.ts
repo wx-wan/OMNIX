@@ -13,7 +13,7 @@ const KEY_COST_MODEL = "cost.model";
 const KEY_WORKSPACE_DEFAULTS_SEEDED = "workspace.defaults.seeded";
 /** 一次性回填：把已存首选项里的报价输出/样品输入事项升级为当前动作。 */
 const KEY_WORKSPACE_DEFAULTS_SEED_VERSION = "workspace.defaults.seedVersion";
-const WORKSPACE_DEFAULTS_SEED_VERSION = "sample-stage-v4";
+const WORKSPACE_DEFAULTS_SEED_VERSION = "sample-stage-v6";
 
 /** 阶段默认事项：新建项目时按阶段自动创建的任务 / 问题。 */
 export type SeedAssigneeRole =
@@ -63,11 +63,9 @@ const SEED_TASKS: SeededTask[] = [
   { stage: "requirement", title: "梳理产品需求", description: "汇总客户对功能、规格、交付与验收的期望，形成可追踪的需求清单，作为打样与生产的输入。", assigneeRole: "lead", type: "input", action: "product-requirement" },
   { stage: "quotation", title: "价格核算", description: "核算材料、模具、人工与物流成本，形成报价基准。", assigneeRole: "lead", type: "output", action: "quotation" },
   { stage: "quotation", title: "发送报价", description: "预览并下载报价，确认客户接收。", assigneeRole: "lead", type: "output", action: "quotation-preview" },
-  { stage: "quotation", title: "报价反馈", description: "跟进客户对报价的反馈并记录调整意见。", assigneeRole: "lead" },
+  { stage: "quotation", title: "报价反馈", description: "跟进客户对报价的反馈并记录调整意见。", assigneeRole: "lead", type: "output", action: "quotation-feedback" },
   // 业务：样品入口与费用，产品字段全部引用「梳理产品需求」形成的项目产品。
   { stage: "sample", title: "收取样品费用", description: "确认并收取客户样品费用，建立样品费单据。", assigneeRole: "business", type: "input", action: "expense" },
-  { stage: "sample", title: "提交样品登记", description: "基于项目产品登记内部或外购打样需求。", assigneeRole: "business", type: "input", action: "sample-request" },
-  { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "business" },
   // 设计：先确认/拆分设计单，再按设计单完成画图、稿件与模种跟进。
   { stage: "sample", title: "下发设计单", description: "基于项目产品下达设计任务单。", assigneeRole: "business", type: "input", action: "design-order" },
   { stage: "sample", title: "设计确认", description: "确认并按需拆分设计单，不重复录入产品需求。", assigneeRole: "design", type: "input", action: "design-confirm" },
@@ -81,6 +79,7 @@ const SEED_TASKS: SeededTask[] = [
   { stage: "sample", title: "下发工程单", description: "向工程团队下达打样任务。", assigneeRole: "engineering" },
   { stage: "sample", title: "安排打样", description: "基于样品登记安排工程打样并跟进进度。", assigneeRole: "engineering", type: "input", action: "sample-order" },
   { stage: "sample", title: "寄样", description: "登记样品寄送信息并跟踪物流。", assigneeRole: "engineering", type: "input", action: "sample-shipping" },
+  { stage: "sample", title: "客户确认", description: "跟进客户对样品的确认结果。", assigneeRole: "business" },
   { stage: "sample", title: "创建成品档案", description: "将项目产品沉淀为全局成品主档。", assigneeRole: "engineering", type: "input", action: "product-archive" },
   { stage: "sample", title: "创建成品装配清单", description: "基于成品主档编制装配清单。", assigneeRole: "engineering", type: "input", action: "product-bom" },
   // 采购：打样所需模具与辅材。
@@ -161,8 +160,11 @@ const upgradeWorkspaceDefaults = (defaults: WorkspaceDefaults): WorkspaceDefault
     }
     if (stage.key === "sample") {
       const seeds = seedTasksFor("sample");
+      const withoutSampleRequest = normalized.defaultTasks.filter(
+        (item) => item.title !== "提交样品登记",
+      );
       const defaultTasks = orderSeedTasks(
-        seeds.reduce((items, seed) => ensureSeedTask(items, seed), normalized.defaultTasks),
+        seeds.reduce((items, seed) => ensureSeedTask(items, seed), withoutSampleRequest),
         seeds,
       );
       return { ...normalized, defaultTasks };
@@ -399,46 +401,8 @@ export class SettingsService {
           data: { type: seed.type ?? "input", action: seed.action ?? "" },
         }),
       );
-      const sampleRequestSeed = sampleSeeds.find((seed) => seed.title === "提交样品登记");
-      const [projects, businessUser, existing] = await Promise.all([
-        this.prisma.project.findMany({
-          where: { archived: false },
-          select: { id: true, leadId: true, priority: true },
-        }),
-        this.prisma.user.findFirst({
-          where: { password: { not: null }, isSystem: false, archived: false, position: { contains: "业务" } },
-          select: { id: true },
-          orderBy: { createdAt: "asc" },
-        }),
-        this.prisma.task.findMany({
-          where: { title: "提交样品登记", sprintId: "sample" },
-          select: { projectId: true },
-        }),
-      ]);
-      const existingProjectIds = new Set(existing.map((task) => task.projectId));
-      const taskCreates = sampleRequestSeed
-        ? projects
-            .filter((project) => !existingProjectIds.has(project.id))
-            .map((project) =>
-              this.prisma.task.create({
-                data: {
-                  id: `task-${project.id}-sample-request-upgrade`,
-                  title: sampleRequestSeed.title,
-                  description: sampleRequestSeed.description ?? "",
-                  type: sampleRequestSeed.type ?? "input",
-                  action: sampleRequestSeed.action ?? "",
-                  sprintId: "sample",
-                  projectId: project.id,
-                  status: "backlog",
-                  priority: project.priority,
-                  assigneeId: businessUser?.id ?? project.leadId ?? null,
-                },
-              }),
-            )
-        : [];
       await this.prisma.$transaction([
         ...taskUpdates,
-        ...taskCreates,
         this.prisma.setting.upsert({
           where: { key: KEY_WORKSPACE_DEFAULTS },
           create: { key: KEY_WORKSPACE_DEFAULTS, value: JSON.stringify(resolved) },
